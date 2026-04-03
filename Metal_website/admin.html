@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin - Ajouter un concert</title>
+    <style>
+        body { background: #1a1a1a; color: white; font-family: Arial; padding: 20px; }
+        input, select { width: 100%; padding: 10px; margin: 10px 0; background: #2a2a2a; color: white; border: 1px solid #444; }
+        button { background: #8B0000; color: white; padding: 15px; border: none; cursor: pointer; width: 100%; }
+    </style>
+</head>
+<body>
+    <h1>🔐 Admin - Ajouter un concert manuellement</h1>
+    
+    <form id="admin-form">
+        <input type="password" id="api-key" placeholder="Clé API admin" required>
+        <input type="text" id="groupe" placeholder="Nom du groupe" required>
+        <input type="text" id="ville" placeholder="Ville" required>
+        <input type="datetime-local" id="date" required>
+        <select id="genre">
+            <option value="metalcore">Metalcore</option>
+            <option value="deathcore">Deathcore</option>
+            <option value="death-metal">Death Metal</option>
+            <option value="black-metal">Black Metal</option>
+        </select>
+        <button type="submit">Ajouter</button>
+    </form>
+    
+    <div id="result"></div>
+    
+    <script>
+        document.getElementById('admin-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const data = {
+                groupe_nom: document.getElementById('groupe').value,
+                lieu_ville: document.getElementById('ville').value,
+                date_concert: document.getElementById('date').value,
+                subgenre: [document.getElementById('genre').value],
+                lieu_lat: 0,  // Sera géocodé par le backend
+                lieu_lon: 0,
+                popularite_score: 50
+            };
+            
+            const apiKey = document.getElementById('api-key').value;
+            
+            const response = await fetch('http://127.0.0.1:8000/api/data/update', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-api-key': apiKey
+                },
+                body: JSON.stringify(data)
+            });
+            
+            if (response.ok) {
+                document.getElementById('result').innerHTML = '<p style="color:green">✅ Concert ajouté!</p>';
+            } else {
+                document.getElementById('result').innerHTML = '<p style="color:red">❌ Erreur</p>';
+            }
+        });
+    </script>
+</body>
+</html>

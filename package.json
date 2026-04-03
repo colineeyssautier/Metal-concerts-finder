@@ -1,0 +1,21 @@
+{
+  "name": "METAL_WEBSITE_COMPLET",
+  "version": "1.0.0",
+  "description": "Metal Concert Finder - European Concert Discovery Platform",
+  "main": "index.js",
+  "scripts": {
+    "dev": "http-server Metal_website -p 8080 -c-1 -o \"Metal website.html\"",
+    "start": "http-server Metal_website -p 8080 -o \"Metal website.html\"",
+    "serve": "http-server Metal_website -p 8080"
+  },
+  "keywords": [
+    "metal",
+    "concerts",
+    "europe"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "http-server": "^14.1.1"
+  }
+}

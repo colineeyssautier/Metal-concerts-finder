@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Metal Concerts</title>
+  <link href="style.css" rel="stylesheet" />
+</head>
+
+<body>
+  <main>
+
+    <h1 class="titre"><strong>METAL CONCERTS</strong></h1>
+    <h2 class="titre intro-banner">Discover the heaviest shows in your city. Find death metal, black metal, thrash, and more crushing performances near you.</h2>
+
+    <form id="search-form" class="search-bar" role="search">
+
+      <div class="search-grid">
+        <div class="field">
+          <label for="date">Date</label>
+          <input type="date" id="date" name="date">
+        </div>
+
+        <div class="field">
+          <label for="localisation">Localisation</label>
+          <input type="text" id="localisation" name="localisation" placeholder="City, region or country">
+        </div>
+
+        <div class="field">
+          <label for="subgenre">Subgenre</label>
+          <select id="subgenre" name="subgenre">
+            <option value="">Any subgenre</option>
+            <option value="metal">Metal (general)</option>
+            <option value="metalcore">Metalcore</option>
+            <option value="deathcore">Deathcore</option>
+            <option value="hardcore">Hardcore</option>
+            <option value="djent">Djent</option>
+            <option value="death-metal">Death Metal</option>
+            <option value="black-metal">Black Metal</option>
+            <option value="thrash-metal">Thrash Metal</option>
+            <option value="doom-metal">Doom Metal</option>
+            <option value="progressive-metal">Progressive Metal</option>
+            <option value="power-metal">Power Metal</option>
+            <option value="nu-metal">Nu Metal</option>
+            <option value="alternative-metal">Alternative Metal</option>
+            <option value="heavy-metal">Heavy Metal</option>
+            <option value="symphonic-metal">Symphonic Metal</option>
+            <option value="industrial-metal">Industrial Metal</option>
+            <option value="melodic-death-metal">Melodic Death Metal</option>
+            <option value="folk-metal">Folk Metal</option>
+            <option value="grindcore">Grindcore</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="band">Band</label>
+          <input type="text" id="band" name="band" placeholder="Band name or keywords">
+        </div>
+
+        <div class="search-actions">
+          <button class="search-button" type="submit">Search</button>
+        </div>
+      </div>
+
+    </form>
+
+    <!-- Bouton Admin pour déclencher le scraping -->
+    <div style="text-align: center; margin: 20px 0;">
+      <button id="scraping-btn" style="background: linear-gradient(135deg, #8B0000, #FF4500); color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 1rem;">
+        Update Database (Admin)
+      </button>
+      <p id="scraping-status" style="color: #00ff00; margin-top: 10px;"></p>
+    </div>
+
+    <div id="results-container" class="evenements-container">
+    </div>
+
+    <h1 class="titre-principal upcoming-banner">Upcoming Metal Concerts</h1>
+    <div id="upcoming-concerts-container" class="evenements-container">
+      <p style="color: white; text-align:center;">Loading upcoming concerts...</p>
+    </div>
+    <script src="app.js"></script>
+</body>
+
+</html>

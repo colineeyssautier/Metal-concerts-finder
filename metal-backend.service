@@ -1,0 +1,27 @@
+[Unit]
+Description=Metal Concert Finder - Backend API
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/home/user/METAL_WEBSITE_COMPLET/API_2/backend
+Environment="PATH=/home/user/METAL_WEBSITE_COMPLET/.venv/bin"
+ExecStart=/home/user/METAL_WEBSITE_COMPLET/.venv/bin/python main.py
+
+# Restart automatically if crashes
+Restart=always
+RestartSec=10
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=metal-backend
+
+# Security/permissions
+ProtectSystem=partial
+ProtectHome=yes
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

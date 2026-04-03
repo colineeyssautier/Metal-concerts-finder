@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+pydantic
+httpxrequests
+geopy
+beautifulsoup4
+sqlalchemy
+python-dotenv

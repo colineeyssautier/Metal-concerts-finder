@@ -1,0 +1,57 @@
+# ============================================
+# GITIGNORE - Metal Concert Finder
+# ============================================
+
+# ---- Environnements virtuels Python ----
+.venv/
+venv/
+ENV/
+env/
+
+# ---- Cache Python ----
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# ---- Bases de données SQLite ----
+*.db
+*.sqlite
+*.sqlite3
+
+# ---- Fichiers de configuration secrets ----
+.env
+*.env
+
+# ---- Logs ----
+*.log
+logs/
+
+# ---- IDE et éditeurs ----
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Node modules ----
+node_modules/
+
+# ---- Fichiers temporaires ----
+*.tmp
+*.temp
+*.bak
+*.old
+
+# ---- Archives ----
+*.zip
+*.rar
+*.7z
+*.tar
+*.gz
