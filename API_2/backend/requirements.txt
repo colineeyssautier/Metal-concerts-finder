@@ -6,3 +6,4 @@ geopy
 beautifulsoup4
 sqlalchemy
 python-dotenv
+a2wsgi

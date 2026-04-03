@@ -1,7 +1,7 @@
 # ============================================
 # GITIGNORE - Metal Concert Finder
 # ============================================
-
+AppData/
 # ---- Environnements virtuels Python ----
 .venv/
 venv/
@@ -55,3 +55,5 @@ node_modules/
 *.7z
 *.tar
 *.gz
+.pyc
+.wdm/
