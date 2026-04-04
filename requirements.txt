@@ -1,7 +1,8 @@
 fastapi
 uvicorn[standard]
 pydantic
-httpxrequests
+httpx
+requests
 geopy
 beautifulsoup4
 sqlalchemy
