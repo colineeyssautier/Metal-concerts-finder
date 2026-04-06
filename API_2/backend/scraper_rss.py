@@ -1,23 +1,20 @@
-"""Scraper RSS : Récupère les concerts depuis les flux RSS de salles"""
+"""Scraper RSS : récupère les concerts depuis des flux RSS de salles France-only."""
 import feedparser
 import re
 from datetime import datetime
 import time
 
-# Salles européennes avec flux RSS publics (100% légal)
-# Liste étendue pour couvrir plus de villes européennes
+# Salles françaises avec flux RSS publics (100% légal)
 SALLES_RSS = {
     # France
-    "Bataclan": {"url": "https://www.bataclan.fr/feed/", "ville": "Paris"},
-    "Zenith Paris": {"url": "https://www.zenith-paris.com/feed/", "ville": "Paris"},
-    
-    # Allemagne
-    "Olympia Munich": {"url": "https://www.olympiahall.de/rss/konzerte", "ville": "Munich"},
-    "Markthalle": {"url": "https://www.markthalle.de/konzerte/rss", "ville": "Hamburg"},
+    "Bataclan": {"url": "https://www.bataclan.fr/feed/", "ville": "Paris", "country_code": "FR"},
+    "Zenith Paris": {"url": "https://www.zenith-paris.com/feed/", "ville": "Paris", "country_code": "FR"},
     
     # Note: La plupart des salles n'ont pas de flux RSS public.
     # Les données principales viendront de Setlist.fm et Bandsintown
 }
+
+TARGET_COUNTRY_CODE = "FR"
 
 def detecter_genre_metal(titre, description=""):
     """Détecte si c'est un concert metal/rock"""
@@ -52,10 +49,15 @@ def extraire_date(entry):
 def scraper_rss_feeds():
     """Scrape les flux RSS des salles de concert (100% légal et gratuit)"""
     concerts = []
+    salles_fr = {
+        nom_salle: config
+        for nom_salle, config in SALLES_RSS.items()
+        if config.get("country_code") == TARGET_COUNTRY_CODE
+    }
     
-    print("🔍 Scraping des flux RSS de salles de concert...\n")
+    print(f"🔍 Scraping des flux RSS France-only ({len(salles_fr)} salles configurées)...\n")
     
-    for nom_salle, config in SALLES_RSS.items():
+    for nom_salle, config in salles_fr.items():
         try:
             print(f"  📡 {nom_salle} ({config['ville']})...")
             

@@ -16,7 +16,8 @@ import database
 from database import engine, get_db
 
 # Import du scraper continu basé sur grid géographique
-from continuous_scraper import scrape_europe_grid_cycle
+from continuous_scraper import scrape_france_grid_cycle
+from geo_constants import FRANCE_BOUNDS, DEFAULT_GRID_SIZE_KM, is_in_france_bounds
 
 from dotenv import load_dotenv
 
@@ -30,9 +31,9 @@ scraping_task = None
 startup_scraping_task = None
 
 
-async def run_grid_scrape_in_background(grid_size_km: int = 100, resume: bool = True):
+async def run_grid_scrape_in_background(grid_size_km: int = DEFAULT_GRID_SIZE_KM, resume: bool = True):
     """Exécute un cycle de scraping synchrone sans bloquer la boucle async."""
-    await asyncio.to_thread(scrape_europe_grid_cycle, grid_size_km=grid_size_km, resume=resume)
+    await asyncio.to_thread(scrape_france_grid_cycle, grid_size_km=grid_size_km, resume=resume)
 
 
 def launch_background_task(coro: asyncio.Future):
@@ -56,9 +57,9 @@ async def scraping_automatique():
     """Tâche en arrière-plan qui lance le scraping du grid toutes les 24h"""
     while True:
         try:
-            print("\n🔄 [AUTO-SCRAPING] Lancement du scraping géographique (grid 100km x 100km)...")
+            print(f"\n🔄 [AUTO-SCRAPING] Lancement du scraping géographique France (grid {DEFAULT_GRID_SIZE_KM}km x {DEFAULT_GRID_SIZE_KM}km)...")
             # Exécuter dans le threadpool asyncio pour éviter les threads daemon orphelins
-            await run_grid_scrape_in_background(grid_size_km=100, resume=True)
+            await run_grid_scrape_in_background(grid_size_km=DEFAULT_GRID_SIZE_KM, resume=True)
             print("✅ [AUTO-SCRAPING] Scraping du grid démarré en arrière-plan\n")
         except Exception as e:
             print(f"❌ [AUTO-SCRAPING] Erreur: {e}")
@@ -82,9 +83,20 @@ async def lifespan(app: FastAPI):
     now = datetime.now()
     deleted_count = db.query(models.ConcertDB).filter(models.ConcertDB.date_concert < now).delete()
     db.commit()
+
+    # Supprimer les concerts hors France (historique ancien éventuel)
+    deleted_outside_france = db.query(models.ConcertDB).filter(
+        (models.ConcertDB.lieu_lat < FRANCE_BOUNDS["min_lat"]) |
+        (models.ConcertDB.lieu_lat > FRANCE_BOUNDS["max_lat"]) |
+        (models.ConcertDB.lieu_lon < FRANCE_BOUNDS["min_lon"]) |
+        (models.ConcertDB.lieu_lon > FRANCE_BOUNDS["max_lon"])
+    ).delete(synchronize_session=False)
+    db.commit()
     
     if deleted_count > 0:
         print(f"🧹 Nettoyage : {deleted_count} concerts passés supprimés")
+    if deleted_outside_france > 0:
+        print(f"🧭 Nettoyage : {deleted_outside_france} concerts hors France supprimés")
     
     concert_count = db.query(models.ConcertDB).count()
     db.close()
@@ -97,7 +109,7 @@ async def lifespan(app: FastAPI):
         # Lancer le scraping du grid en arrière-plan sans thread daemon dédié
         global startup_scraping_task
         startup_scraping_task = launch_background_task(
-            run_grid_scrape_in_background(grid_size_km=100, resume=False)
+            run_grid_scrape_in_background(grid_size_km=DEFAULT_GRID_SIZE_KM, resume=False)
         )
         print("✅ Scraping initial du grid lancé en arrière-plan\n")
     else:
@@ -105,7 +117,7 @@ async def lifespan(app: FastAPI):
         print("="*60 + "\n")
     
     print("📅 Auto-scraping activé : chaque cycle scrape le grid complet")
-    print("📊 Grille: Europe quadrillée en cellules de 100km x 100km")
+    print(f"📊 Grille: France quadrillée en cellules de {DEFAULT_GRID_SIZE_KM}km x {DEFAULT_GRID_SIZE_KM}km")
     print("="*60 + "\n")
     
     # Lancer la tâche de scraping automatique toutes les 24h
@@ -130,7 +142,9 @@ app = FastAPI(lifespan=lifespan)
 origins = [
     "http://127.0.0.1:5500", # L'adresse par défaut de Live Server VS Code
     "http://localhost:5500",
-    "*"                      # Pour le développement, autorise tout le monde (à restreindre plus tard)
+    "https://metal-finder.online",     # Ton site IONOS (obligatoire)
+    "https://www.metal-finder.online",
+    "https://metal-finder-api.fly.dev"                     # Pour le développement, autorise tout le monde (à restreindre plus tard)
 ]
 
 app.add_middleware(
@@ -155,6 +169,23 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
     return 2 * R * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
+
+def serialize_concert(concert: models.ConcertDB, distance_km: Optional[float] = None) -> dict:
+    """Transforme un concert SQLAlchemy en dictionnaire JSON-serializable."""
+    payload = {
+        "id": concert.id,
+        "groupe_nom": concert.groupe_nom,
+        "subgenre": concert.subgenre,
+        "date_concert": concert.date_concert,
+        "lieu_ville": concert.lieu_ville,
+        "lieu_lat": concert.lieu_lat,
+        "lieu_lon": concert.lieu_lon,
+        "popularite_score": concert.popularite_score,
+    }
+    if distance_km is not None:
+        payload["distance_km"] = round(distance_km, 1)
+    return payload
+
 def check_api_key(x_api_key: Optional[str]):
     """Vérifie la validité de la clé API fournie dans les headers."""
     if x_api_key != API_KEY:
@@ -170,6 +201,12 @@ def data_update(
 ):
     """Endpoint sécurisé pour que l'IA puisse ajouter des concerts[cite: 6, 11]."""
     check_api_key(x_api_key)
+
+    if not is_in_france_bounds(concert.lieu_lat, concert.lieu_lon):
+        raise HTTPException(
+            status_code=422,
+            detail="Concert hors zone France: coordonnées refusées."
+        )
     
     # Création de l'objet pour la base de données
     db_concert = models.ConcertDB(**concert.dict())
@@ -189,7 +226,8 @@ def concerts_search(
     ville: Optional[str] = Query(None, description="Rechercher par nom de ville"),
     lat: Optional[float] = Query(None, description="Latitude pour la proximité"),
     lon: Optional[float] = Query(None, description="Longitude pour la proximité"),
-    radius_km: Optional[float] = Query(50.0, ge=0.1, le=500.0, description="Rayon en km"),
+    radius_km: Optional[float] = Query(30.0, ge=0.1, le=100.0, description="Rayon en km"),
+    sort_by_distance: bool = Query(False, description="Trie les résultats par distance croissante"),
     limit: int = Query(100, ge=1, le=1000, description="Nombre maximum de résultats"),
     db: Session = Depends(get_db)
 ):
@@ -260,9 +298,22 @@ def concerts_search(
 
     # Filtrage géographique (post-traitement car calcul complexe) [cite: 132]
     if lat is not None and lon is not None:
-        filtered_results = []
+        distance_ranked_results = []
         for c in results:
+            if c.lieu_lat is None or c.lieu_lon is None:
+                continue
             dist = haversine_km(lat, lon, c.lieu_lat, c.lieu_lon)
+            distance_ranked_results.append((c, dist))
+
+        if sort_by_distance:
+            distance_ranked_results = sorted(
+                distance_ranked_results,
+                key=lambda item: (item[1], item[0].date_concert)
+            )[:limit]
+            return [serialize_concert(concert, distance_km=dist) for concert, dist in distance_ranked_results]
+
+        filtered_results = []
+        for c, dist in distance_ranked_results:
             if dist <= radius_km:
                 filtered_results.append(c)
         # Trier par date et limiter
@@ -305,7 +356,7 @@ def start_scraping(
     check_api_key(x_api_key)
     
     # Lancer le scraping en tâche d'arrière-plan
-    background_tasks.add_task(scrape_europe_grid_cycle, grid_size_km=100, resume=True)
+    background_tasks.add_task(scrape_france_grid_cycle, grid_size_km=DEFAULT_GRID_SIZE_KM, resume=True)
     
     return {
         "status": "started",
@@ -400,7 +451,7 @@ async def manual_scraping_trigger(x_api_key: Optional[str] = Header(None)):
     check_api_key(x_api_key)
 
     # Exécution non bloquante via asyncio/threadpool, sans thread daemon manuel.
-    launch_background_task(run_grid_scrape_in_background(grid_size_km=100, resume=True))
+    launch_background_task(run_grid_scrape_in_background(grid_size_km=DEFAULT_GRID_SIZE_KM, resume=True))
     
     return {
         "status": "triggered",

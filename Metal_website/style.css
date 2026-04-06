@@ -246,3 +246,33 @@ main {
    background-color: rgba(0,0,0,0.7);
 }
 
+.search-info-banner {
+  text-align: center;
+  color: #00ffff;
+  margin: 0 auto 20px auto;
+  padding: 15px;
+  background: rgba(0,255,255,0.1);
+  border-radius: 8px;
+  max-width: 1200px;
+}
+
+.results-section {
+  width: 100%;
+  margin: 0 0 28px 0;
+}
+
+.results-section-title {
+  margin: 0 0 18px 0;
+  padding: 12px 18px;
+  text-align: center;
+  color: #ff4d4d;
+  background: rgba(0,0,0,0.75);
+  border-left: 4px solid #ff4d4d;
+  border-radius: 8px;
+}
+
+.distance-line {
+  color: #ffd166;
+  font-weight: 700;
+}
+

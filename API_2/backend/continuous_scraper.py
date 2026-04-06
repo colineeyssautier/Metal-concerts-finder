@@ -2,30 +2,28 @@
 
 Le cycle continu fonctionne désormais en deux étages :
 1. Sources futures globales prioritaires (Bandsintown, RSS, Songkick)
-2. Complément local sur un batch de villes issues du grid européen via Setlist.fm
+2. Complément local sur un batch de villes issues du grid France via Setlist.fm
 """
 
 import json
 import os
 import time
+import warnings
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
 from geopy.geocoders import Nominatim
 
 from ai_agent import collect_future_concerts, insert_future_concerts
-from geographic_grid import generate_europe_grid
+from geo_constants import DEFAULT_GRID_SIZE_KM
+from geographic_grid import generate_france_grid
 from scraper_setlistfm import scraper_setlistfm_par_zone_geographique
 
 SCRAPING_STATE_FILE = os.path.join(os.path.dirname(__file__), ".scraping_state.json")
 GRID_CITY_BATCH_SIZE = 25
 
-EUROPE_COUNTRY_CODES = {
-    "AL", "AD", "AT", "BY", "BE", "BA", "BG", "HR", "CY", "CZ", "DK", "EE", "FI",
-    "FR", "DE", "GR", "HU", "IS", "IE", "IT", "LV", "LI", "LT", "LU", "MT", "MD",
-    "MC", "ME", "NL", "MK", "NO", "PL", "PT", "RO", "RU", "SM", "RS", "SK", "SI",
-    "ES", "SE", "CH", "TR", "UA", "GB", "VA"
-}
+TARGET_COUNTRY_CODES = {"FR"}
+LEGACY_ALIAS_REMOVAL_NOTE = "Deprecated legacy alias kept temporarily; remove after callers migrate to France-only names."
 
 
 def load_scraping_state() -> Dict:
@@ -38,7 +36,7 @@ def load_scraping_state() -> Dict:
 
     return {
         "last_grid_point_index": 0,
-        "last_grid_size_km": 100,
+        "last_grid_size_km": DEFAULT_GRID_SIZE_KM,
         "cycles_completed": 0,
         "last_scraping_time": None,
         "concerts_collected_this_cycle": 0,
@@ -56,7 +54,7 @@ def save_scraping_state(state: Dict):
 
 
 def resolve_grid_city(lat: float, lon: float) -> Tuple[Optional[str], Optional[str]]:
-    """Résout un point du grid vers une vraie ville européenne exploitable."""
+    """Résout un point du grid vers une ville française exploitable."""
     try:
         geolocator = Nominatim(user_agent="metal_concert_grid_scheduler")
         time.sleep(1)
@@ -73,10 +71,10 @@ def resolve_grid_city(lat: float, lon: float) -> Tuple[Optional[str], Optional[s
         )
         country_code = (raw_address.get("country_code") or "").upper()
 
-        if not city_name or (country_code and country_code not in EUROPE_COUNTRY_CODES):
+        if not city_name or country_code not in TARGET_COUNTRY_CODES:
             return None, None
 
-        return city_name, country_code or "EU"
+        return city_name, country_code
     except Exception:
         return None, None
 
@@ -126,13 +124,13 @@ def collect_grid_fallback_concerts(city_batch: List[Tuple[str, str]]) -> List[Di
     return concerts
 
 
-def scrape_europe_grid_cycle(grid_size_km: int = 100, resume: bool = True) -> Dict:
+def scrape_france_grid_cycle(grid_size_km: int = DEFAULT_GRID_SIZE_KM, resume: bool = True) -> Dict:
     print("\n" + "=" * 70)
     print("[SCRAPING] FUTURE-FIRST CONTINUOUS SCRAPING CYCLE")
     print("=" * 70 + "\n")
 
     state = load_scraping_state()
-    grid = generate_europe_grid(grid_size_km)
+    grid = generate_france_grid(grid_size_km)
     print(f"📊 Grille générée: {len(grid)} cellules de {grid_size_km}km x {grid_size_km}km\n")
 
     start_index = 0
@@ -206,7 +204,7 @@ def scrape_europe_grid_cycle(grid_size_km: int = 100, resume: bool = True) -> Di
     return stats
 
 
-def scrape_continuous_loop(interval_hours: int = 24, grid_size_km: int = 100):
+def scrape_continuous_loop(interval_hours: int = 24, grid_size_km: int = DEFAULT_GRID_SIZE_KM):
     print(f"\n🔄 Scraping continu activé")
     print(f"   Intervalle: {interval_hours}h")
     print(f"   Taille du grid: {grid_size_km}km x {grid_size_km}km")
@@ -217,7 +215,7 @@ def scrape_continuous_loop(interval_hours: int = 24, grid_size_km: int = 100):
         try:
             cycle_count += 1
             print(f"\n🔁 Cycle de scraping #{cycle_count}")
-            stats = scrape_europe_grid_cycle(grid_size_km=grid_size_km, resume=True)
+            stats = scrape_france_grid_cycle(grid_size_km=grid_size_km, resume=True)
 
             if interval_hours > 0:
                 print(f"\n⏳ Prochain scraping dans {interval_hours}h...")
@@ -238,7 +236,17 @@ def scrape_continuous_loop(interval_hours: int = 24, grid_size_km: int = 100):
 if __name__ == "__main__":
     print("Test du scraper continu future-first\n")
     print("Lancement d'un cycle unique...")
-    stats = scrape_europe_grid_cycle(grid_size_km=100, resume=True)
+    stats = scrape_france_grid_cycle(grid_size_km=DEFAULT_GRID_SIZE_KM, resume=True)
     print("\nStatistiques finales:")
     print(f"  Temps total: {(stats['end_time'] - stats['start_time']).total_seconds() / 60:.1f} minutes")
     print(f"  Cellules traitées: {stats['cells_processed']}/{stats['grid_size']}")
+
+
+def scrape_europe_grid_cycle(grid_size_km: int = DEFAULT_GRID_SIZE_KM, resume: bool = True) -> Dict:
+    """Alias legacy déprécié vers scrape_france_grid_cycle."""
+    warnings.warn(
+        f"scrape_europe_grid_cycle() is deprecated; use scrape_france_grid_cycle() instead. {LEGACY_ALIAS_REMOVAL_NOTE}",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return scrape_france_grid_cycle(grid_size_km=grid_size_km, resume=resume)

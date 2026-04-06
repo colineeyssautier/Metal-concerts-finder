@@ -2,8 +2,6 @@
 import os
 import sys
 import sqlite3
-import subprocess
-import time
 
 # Configuration
 DB_PATH = "concerts.db"
@@ -13,45 +11,37 @@ print("=" * 60)
 print("🤖 RESET & SCRAPE - Remplissage avec de VRAIS concerts")
 print("=" * 60)
 
-# Étape 1: Arrêter tous les processus Python (serveurs)
-print("\n1️⃣ Arrêt des serveurs en cours...")
-try:
-    subprocess.run(["taskkill", "/F", "/IM", "python.exe"], 
-                   capture_output=True, timeout=5)
-    time.sleep(2)
-    print("   ✅ Serveurs arrêtés")
-except:
-    print("   ⚠️ Impossible d'arrêter les serveurs (peut-être déjà arrêtés)")
-
-# Étape 2: Supprimer l'ancienne base
-print("\n2️⃣ Suppression de l'ancienne base de données...")
+# Étape 1: Supprimer l'ancienne base
+print("\n1️⃣ Réinitialisation de la base de données...")
+print("   ℹ️ Si le serveur du projet tourne encore, arrêtez-le proprement avant de continuer")
 if os.path.exists(DB_PATH):
     try:
         os.remove(DB_PATH)
         print("   ✅ Base supprimée")
     except Exception as e:
         print(f"   ❌ Erreur: {e}")
-        print("   💡 Fermez manuellement tous les programmes Python et réessayez")
+        print("   💡 Arrêtez uniquement le serveur de ce projet puis relancez ce script")
+        print("   💡 Exemple: fermez le terminal qui exécute `python main.py` ou `uvicorn main:app --reload`")
         sys.exit(1)
 else:
     print("   ℹ️ Aucune base à supprimer")
 
-# Étape 3: Créer la nouvelle base vide
-print("\n3️⃣ Création de la nouvelle base...")
+# Étape 2: Créer la nouvelle base vide
+print("\n2️⃣ Création de la nouvelle base...")
 from database import engine
 import models
 models.Base.metadata.create_all(bind=engine)
 print("   ✅ Base créée (vide)")
 
-# Étape 4: Lancer le scraping
-print("\n4️⃣ Scraping de VRAIS concerts (Bandsintown API)...")
+# Étape 3: Lancer le scraping
+print("\n3️⃣ Scraping de VRAIS concerts (Bandsintown API)...")
 print("   ⚠️ AUCUNE DONNÉE HARDCODÉE ne sera ajoutée!\n")
 
 from ai_agent import lancer_recherche
 lancer_recherche()
 
-# Étape 5: Vérifier le résultat
-print("\n5️⃣ Vérification du résultat...")
+# Étape 4: Vérifier le résultat
+print("\n4️⃣ Vérification du résultat...")
 conn = sqlite3.connect(DB_PATH)
 cursor = conn.cursor()
 cursor.execute("SELECT COUNT(*) FROM concerts")

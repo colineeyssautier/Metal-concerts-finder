@@ -11,11 +11,12 @@ Utilisation:
 
 import sys
 import argparse
-from continuous_scraper import scrape_europe_grid_cycle, scrape_continuous_loop
+from continuous_scraper import scrape_france_grid_cycle, scrape_continuous_loop
+from geo_constants import DEFAULT_GRID_SIZE_KM
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Scraper continu basé sur le grid géographique de l'Europe"
+        description="Scraper continu basé sur le grid géographique de la France"
     )
     
     parser.add_argument(
@@ -47,8 +48,8 @@ def main():
     parser.add_argument(
         '--grid-size',
         type=int,
-        default=100,
-        help='Taille du grid en km (défaut: 100km)'
+        default=DEFAULT_GRID_SIZE_KM,
+        help=f'Taille du grid en km (défaut: {DEFAULT_GRID_SIZE_KM}km)'
     )
     
     parser.add_argument(
@@ -62,7 +63,7 @@ def main():
     
     # Afficher l'intro
     print("\n" + "="*70)
-    print("🌍 SCRAPER CONTINU - GRID GÉOGRAPHIQUE EUROPE")
+    print("🌍 SCRAPER CONTINU - GRID GÉOGRAPHIQUE FRANCE")
     print("="*70)
     print(f"📊 Taille du grid: {args.grid_size}km x {args.grid_size}km")
     print("="*70 + "\n")
@@ -72,7 +73,7 @@ def main():
             # Mode cycle unique
             print("🎯 Mode: Cycle unique")
             print(f"   Resume: {args.resume}\n")
-            stats = scrape_europe_grid_cycle(
+            stats = scrape_france_grid_cycle(
                 grid_size_km=args.grid_size,
                 resume=args.resume
             )
@@ -93,7 +94,7 @@ def main():
             # Par défaut, lancer un cycle
             print("🎯 Mode par défaut: Cycle unique")
             print(f"   Resume: {args.resume}\n")
-            stats = scrape_europe_grid_cycle(
+            stats = scrape_france_grid_cycle(
                 grid_size_km=args.grid_size,
                 resume=args.resume
             )

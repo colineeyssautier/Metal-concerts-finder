@@ -29,6 +29,15 @@ METAL_SIGNATURE_ARTISTS = [
     'blind guardian', 'sabaton', 'nightwish', 'within temptation', 'electric callboy'
 ]
 
+DEFAULT_FRANCE_TARGET_CITIES = [
+    ("Paris", "FR"),
+    ("Lyon", "FR"),
+    ("Marseille", "FR"),
+    ("Toulouse", "FR"),
+    ("Nantes", "FR"),
+    ("Strasbourg", "FR"),
+]
+
 
 # PLUS DE WHITELIST ! On utilise les tags des APIs pour détecter le metal
 # Cette approche est plus scalable et ne nécessite aucune maintenance
@@ -324,7 +333,8 @@ def scraper_setlistfm_par_zone_geographique(villes_cibles=None, pages_par_ville=
     Utilise la pagination pour obtenir le maximum de résultats
     
     Args:
-        villes_cibles: Liste de tuples (ville, country_code)
+        villes_cibles: Liste de tuples (ville, country_code). Si omise,
+            le scraper cible uniquement la France par défaut.
         pages_par_ville: Nombre de pages à scraper par ville (20 résultats/page)
     
     Returns:
@@ -332,33 +342,13 @@ def scraper_setlistfm_par_zone_geographique(villes_cibles=None, pages_par_ville=
     """
     
     if villes_cibles is None:
-        # Liste complète des grandes villes européennes
-        villes_cibles = [
-            # France
-            ("Paris", "FR"), ("Lyon", "FR"), ("Marseille", "FR"),
-            ("Toulouse", "FR"), ("Nantes", "FR"), ("Strasbourg", "FR"),
-            # Allemagne
-            ("Berlin", "DE"), ("Munich", "DE"), ("Hamburg", "DE"),
-            ("Frankfurt", "DE"), ("Cologne", "DE"), ("Stuttgart", "DE"),
-            # Europe de l'Est
-            ("Prague", "CZ"), ("Warsaw", "PL"), ("Krakow", "PL"),
-            ("Budapest", "HU"), ("Vienna", "AT"), ("Bratislava", "SK"),
-            # UK & Irlande
-            ("London", "GB"), ("Manchester", "GB"), ("Birmingham", "GB"),
-            ("Dublin", "IE"),
-            # Benelux
-            ("Amsterdam", "NL"), ("Brussels", "BE"), ("Antwerp", "BE"),
-            # Scandinavie
-            ("Stockholm", "SE"), ("Oslo", "NO"), ("Copenhagen", "DK"),
-            ("Helsinki", "FI"),
-            # Europe du Sud
-            ("Madrid", "ES"), ("Barcelona", "ES"), ("Lisbon", "PT"),
-            ("Rome", "IT"), ("Milan", "IT")
-        ]
+        villes_cibles = list(DEFAULT_FRANCE_TARGET_CITIES)
     
     tous_concerts = []
     
-    print(f"🌍 Recherche géographique dans {len(villes_cibles)} villes européennes...")
+    country_codes = sorted({country for _, country in villes_cibles})
+    zone_label = "France" if country_codes == ["FR"] else "/".join(country_codes)
+    print(f"🌍 Recherche géographique Setlist.fm sur {len(villes_cibles)} villes ({zone_label})...")
     print(f"📄 {pages_par_ville} pages par ville = ~{pages_par_ville * 20} concerts potentiels/ville\n")
     
     for ville, country in villes_cibles:

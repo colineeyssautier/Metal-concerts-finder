@@ -1,24 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-Geographic grid module for Europe
-Dynamically generates search points spaced ~100km apart
+Geographic grid module for France
+Dynamically generates search points spaced by configurable distance
 No hardcoded city lists - uses grid-based approach
 """
 
 import math
+import warnings
 from typing import List, Tuple
 from geopy.geocoders import Nominatim
 import time
 
-# Limites géographiques de l'Europe (excluant l'Afrique du Nord)
-# Longitude: -10°W à 40°E (50° de largeur)
-# Latitude: 36.5°N à 71°N (34.5° de hauteur)
-EUROPE_BOUNDS = {
-    'min_lat': 36.5,     # Sud (Méditerranée, première île de Grèce)
-    'max_lat': 71.0,     # Nord (Norvège)
-    'min_lon': -10.0,    # Ouest (Portugal)
-    'max_lon': 40.0,     # Est (Russie)
-}
+from geo_constants import FRANCE_BOUNDS, DEFAULT_GRID_SIZE_KM
+
+LEGACY_ALIAS_REMOVAL_NOTE = "Deprecated legacy alias kept temporarily; remove after callers migrate to France-only names."
 
 # Conversion approximative: à l'équateur, 1° = 111.32 km
 # À 50° de latitude, 1° longitude = 111.32 * cos(50°) ≈ 71.5 km
@@ -35,20 +30,20 @@ def km_to_degrees_lon(km: float, latitude: float) -> float:
     cos_lat = math.cos(math.radians(latitude))
     return km / (KM_PER_DEGREE_LON_AT_EQUATOR * cos_lat)
 
-def generate_europe_grid(grid_size_km: int = 100) -> List[Tuple[float, float, str]]:
+def generate_france_grid(grid_size_km: int = DEFAULT_GRID_SIZE_KM) -> List[Tuple[float, float, str]]:
     """
-    Génère une grille de points de recherche sur l'Europe
+    Génère une grille de points de recherche centrée sur la France
     
     Args:
-        grid_size_km: Taille de chaque cellule du grid en km (default: 100km)
+        grid_size_km: Taille de chaque cellule du grid en km (default: 30km)
     
     Returns:
         Liste de tuples (latitude, longitude, cell_id)
     """
     grid_points = []
     
-    # Latitude moyenne de l'Europe pour le calcul de longitude
-    avg_latitude = (EUROPE_BOUNDS['min_lat'] + EUROPE_BOUNDS['max_lat']) / 2
+    # Latitude moyenne de la zone cible pour le calcul de longitude
+    avg_latitude = (FRANCE_BOUNDS['min_lat'] + FRANCE_BOUNDS['max_lat']) / 2
     
     # Convertir les tailles de grid en degrés
     lat_step = km_to_degrees_lat(grid_size_km)
@@ -61,19 +56,19 @@ def generate_europe_grid(grid_size_km: int = 100) -> List[Tuple[float, float, st
     
     # Parcourir la grille
     cell_id = 0
-    lat = EUROPE_BOUNDS['min_lat']
+    lat = FRANCE_BOUNDS['min_lat']
     
-    while lat < EUROPE_BOUNDS['max_lat']:
-        lon = EUROPE_BOUNDS['min_lon']
+    while lat < FRANCE_BOUNDS['max_lat']:
+        lon = FRANCE_BOUNDS['min_lon']
         
-        while lon < EUROPE_BOUNDS['max_lon']:
+        while lon < FRANCE_BOUNDS['max_lon']:
             # Point central de la cellule
             center_lat = lat + lat_step / 2
             center_lon = lon + lon_step / 2
             
             # Vérifier que le point est dans les limites
-            if (EUROPE_BOUNDS['min_lat'] <= center_lat <= EUROPE_BOUNDS['max_lat'] and
-                EUROPE_BOUNDS['min_lon'] <= center_lon <= EUROPE_BOUNDS['max_lon']):
+            if (FRANCE_BOUNDS['min_lat'] <= center_lat <= FRANCE_BOUNDS['max_lat'] and
+                FRANCE_BOUNDS['min_lon'] <= center_lon <= FRANCE_BOUNDS['max_lon']):
                 
                 grid_points.append((center_lat, center_lon, f"cell_{cell_id}"))
                 cell_id += 1
@@ -86,7 +81,7 @@ def generate_europe_grid(grid_size_km: int = 100) -> List[Tuple[float, float, st
     
     return grid_points
 
-def get_grid_point_info(lat: float, lon: float, grid_size_km: int = 100) -> dict:
+def get_grid_point_info(lat: float, lon: float, grid_size_km: int = DEFAULT_GRID_SIZE_KM) -> dict:
     """
     Retourne les informations sur une cellule de grid
     
@@ -98,7 +93,7 @@ def get_grid_point_info(lat: float, lon: float, grid_size_km: int = 100) -> dict
     Returns:
         Dict avec les limites de la cellule et le rayon de recherche
     """
-    avg_latitude = (EUROPE_BOUNDS['min_lat'] + EUROPE_BOUNDS['max_lat']) / 2
+    avg_latitude = (FRANCE_BOUNDS['min_lat'] + FRANCE_BOUNDS['max_lat']) / 2
     
     lat_offset = km_to_degrees_lat(grid_size_km / 2)
     lon_offset = km_to_degrees_lon(grid_size_km / 2, avg_latitude)
@@ -115,7 +110,7 @@ def get_grid_point_info(lat: float, lon: float, grid_size_km: int = 100) -> dict
 
 def find_nearest_city_to_grid_point(lat: float, lon: float) -> Tuple[str, float, float]:
     """
-    Trouve la ville europenne la plus proche d'un point de grid
+    Trouve la ville la plus proche d'un point de grid
     Utile pour les API qui nécessitent un nom de ville
     
     Args:
@@ -146,7 +141,7 @@ def find_nearest_city_to_grid_point(lat: float, lon: float) -> Tuple[str, float,
         print(f"⚠️ Erreur reverse geocoding ({lat}, {lon}): {e}")
         return None, None, None
 
-def get_europe_bounds_grid_cells(grid_size_km: int = 100) -> List[dict]:
+def get_france_bounds_grid_cells(grid_size_km: int = DEFAULT_GRID_SIZE_KM) -> List[dict]:
     """
     Retourne les bounding boxes de toutes les cellules du grid
     Utile pour les APIs qui acceptent des limites géographiques
@@ -157,7 +152,7 @@ def get_europe_bounds_grid_cells(grid_size_km: int = 100) -> List[dict]:
     Returns:
         Liste de dicts avec les détails de chaque cellule
     """
-    grid_points = generate_europe_grid(grid_size_km)
+    grid_points = generate_france_grid(grid_size_km)
     cells = []
     
     for lat, lon, cell_id in grid_points:
@@ -167,12 +162,32 @@ def get_europe_bounds_grid_cells(grid_size_km: int = 100) -> List[dict]:
     
     return cells
 
+
+def generate_europe_grid(grid_size_km: int = DEFAULT_GRID_SIZE_KM) -> List[Tuple[float, float, str]]:
+    """Alias legacy déprécié vers generate_france_grid."""
+    warnings.warn(
+        f"generate_europe_grid() is deprecated; use generate_france_grid() instead. {LEGACY_ALIAS_REMOVAL_NOTE}",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return generate_france_grid(grid_size_km)
+
+
+def get_europe_bounds_grid_cells(grid_size_km: int = DEFAULT_GRID_SIZE_KM) -> List[dict]:
+    """Alias legacy déprécié vers get_france_bounds_grid_cells."""
+    warnings.warn(
+        f"get_europe_bounds_grid_cells() is deprecated; use get_france_bounds_grid_cells() instead. {LEGACY_ALIAS_REMOVAL_NOTE}",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return get_france_bounds_grid_cells(grid_size_km)
+
 if __name__ == "__main__":
     # Test
     print("Test du module de grid géographique\n")
     
     # Generate grid
-    grid = generate_europe_grid(grid_size_km=100)
+    grid = generate_france_grid(grid_size_km=DEFAULT_GRID_SIZE_KM)
     
     print(f"Premiers 5 points du grid:")
     for i, (lat, lon, cell_id) in enumerate(grid[:5]):
