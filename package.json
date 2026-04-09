@@ -1,12 +1,12 @@
 {
-  "name": "METAL_WEBSITE_COMPLET",
+  "name": "metal-website-complet",
   "version": "1.0.0",
   "description": "Metal Concert Finder - European Concert Discovery Platform",
   "main": "index.js",
   "scripts": {
-    "dev": "http-server Metal_website -p 8080 -c-1 -o \"Metal website.html\"",
-    "start": "http-server Metal_website -p 8080 -o \"Metal website.html\"",
-    "serve": "http-server Metal_website -p 8080"
+    "dev": "http-server . -p 8081 -c-1 -o index.html",
+    "start": "http-server . -p 8081 -o index.html",
+    "serve": "http-server . -p 8081"
   },
   "keywords": [
     "metal",

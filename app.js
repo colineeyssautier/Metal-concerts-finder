@@ -3,7 +3,7 @@ const resultsContainer = document.getElementById('results-container');
 const upcomingContainer = document.getElementById('upcoming-concerts-container');
 const scrapingBtn = document.getElementById('scraping-btn');
 const scrapingStatus = document.getElementById('scraping-status');
-const API_BASE_URL = 'http://127.0.0.1:8000';
+const API_BASE_URL = 'https://metal-finder-api.fly.dev';
 const DEFAULT_LOCATION_RADIUS_KM = 30;
 const NEARBY_RESULTS_LIMIT = 5;
 

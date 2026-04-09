@@ -142,9 +142,13 @@ app = FastAPI(lifespan=lifespan)
 origins = [
     "http://127.0.0.1:5500", # L'adresse par défaut de Live Server VS Code
     "http://localhost:5500",
+    "http://127.0.0.1:8080",
+    "http://localhost:8080",
+    "http://127.0.0.1:8081",
+    "http://localhost:8081",
     "https://metal-finder.online",     # Ton site IONOS (obligatoire)
     "https://www.metal-finder.online",
-    "https://metal-finder-api.fly.dev"                     # Pour le développement, autorise tout le monde (à restreindre plus tard)
+    "https://metal-finder-api.fly.dev",
 ]
 
 app.add_middleware(
@@ -154,6 +158,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    """Ajoute des en-têtes de sécurité compatibles avec le frontend actuel."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(self), microphone=(), camera=()"
+    # Le backend peut être servi derrière un reverse proxy TLS ; HSTS reste utile côté API publique.
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    # CSP permissive mais explicite pour API JSON (pas de rendu HTML ici).
+    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
 
 # Clé API pour sécuriser l'envoi de données.
 # Alignée sur le reste du backend (ai_agent.py) qui utilise "changeme".
