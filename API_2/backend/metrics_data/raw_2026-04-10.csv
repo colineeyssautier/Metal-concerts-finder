@@ -1,0 +1,15 @@
+timestamp,event_type,source,status,concert_group,concert_city,concert_date,rejection_code,rejection_description,details,latitude,longitude
+2026-04-10T13:44:25.542134,inserted,setlistfm,success,Metal Band 1,Paris,2025-02-15,,,,48.856,2.352
+2026-04-10T13:44:25.544824,inserted,setlistfm,success,Metal Band 2,Paris,2025-02-15,,,,48.856,2.352
+2026-04-10T13:44:25.547064,inserted,setlistfm,success,Metal Band 3,Paris,2025-02-15,,,,48.856,2.352
+2026-04-10T13:44:25.551615,inserted,setlistfm,success,Metal Band 4,Paris,2025-02-15,,,,48.856,2.352
+2026-04-10T13:44:25.553626,inserted,setlistfm,success,Metal Band 5,Paris,2025-02-15,,,,48.856,2.352
+2026-04-10T13:44:25.560024,rejected,bandsintown,failure,Band 0-0,Lyon,2025-02-20,no_coordinates,Pas de coordonnées trouvées (géocodage échoué),Ville non trouvée,,
+2026-04-10T13:44:25.561991,rejected,songkick,failure,Band 0-1,Lyon,2025-02-20,no_coordinates,Pas de coordonnées trouvées (géocodage échoué),Ville non trouvée,,
+2026-04-10T13:44:25.563439,rejected,bandsintown,failure,Band 1-0,Lyon,2025-02-20,outside_france_bounds,Coordonnées en dehors des bornes France,Coordonnées hors France,35.0,5.0
+2026-04-10T13:44:25.565370,rejected,songkick,failure,Band 1-1,Lyon,2025-02-20,outside_france_bounds,Coordonnées en dehors des bornes France,Coordonnées hors France,35.0,5.0
+2026-04-10T13:44:25.567260,rejected,bandsintown,failure,Band 2-0,Lyon,2025-02-20,date_in_past,Concert passé (date < maintenant),Concert passé,48.856,2.352
+2026-04-10T13:44:25.568853,rejected,songkick,failure,Band 2-1,Lyon,2025-02-20,date_in_past,Concert passé (date < maintenant),Concert passé,48.856,2.352
+2026-04-10T13:44:25.570554,rejected,bandsintown,failure,Band 3-0,Lyon,2025-02-20,duplicate_concert,Doublon détecté (même groupe + venue + date),Doublon détecté,48.856,2.352
+2026-04-10T13:44:25.573177,rejected,songkick,failure,Band 3-1,Lyon,2025-02-20,duplicate_concert,Doublon détecté (même groupe + venue + date),Doublon détecté,48.856,2.352
+2026-04-10T13:44:25.579043,error,rss,failure,,,,api_error,Erreur API de la source distante,Connection timeout. https://example.com/feed.xml,,

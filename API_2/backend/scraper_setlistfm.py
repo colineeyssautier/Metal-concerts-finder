@@ -1,8 +1,10 @@
 import requests
 import time
 import os
+import math
 from datetime import datetime
 from dotenv import load_dotenv
+from metrics import get_city_setlist_scores
 
 load_dotenv()  # On charge les variables
 
@@ -29,14 +31,58 @@ METAL_SIGNATURE_ARTISTS = [
     'blind guardian', 'sabaton', 'nightwish', 'within temptation', 'electric callboy'
 ]
 
+FRANCE_CITY_TIERS = {
+    "A": [
+        "Paris", "Lyon", "Lille", "Nantes", "Bordeaux",
+        "Marseille", "Toulouse", "Strasbourg", "Rennes", "Montpellier",
+    ],
+    "B": [
+        "Grenoble", "Nice", "Toulon", "Clermont-Ferrand", "Nancy",
+        "Metz", "Rouen", "Le Havre", "Caen", "Reims",
+        "Angers", "Dijon", "Amiens", "Saint-Etienne", "Brest",
+    ],
+    "C": [
+        "Poitiers", "Perpignan", "Avignon", "Nimes", "Tours",
+        "Orleans", "Mulhouse", "Besancon", "Annecy", "Limoges",
+    ],
+}
+
 DEFAULT_FRANCE_TARGET_CITIES = [
-    ("Paris", "FR"),
-    ("Lyon", "FR"),
-    ("Marseille", "FR"),
-    ("Toulouse", "FR"),
-    ("Nantes", "FR"),
-    ("Strasbourg", "FR"),
+    (city, "FR")
+    for tier in ("A", "B", "C")
+    for city in FRANCE_CITY_TIERS[tier]
 ]
+
+TIER_MULTIPLIERS = {
+    "A": 1.35,
+    "B": 1.0,
+    "C": 0.8,
+}
+
+
+def _tier_for_city(city):
+    city_lower = (city or "").strip().lower()
+    for tier, cities in FRANCE_CITY_TIERS.items():
+        if city_lower in [c.lower() for c in cities]:
+            return tier
+    return "C"
+
+
+def _clamp(value, min_value, max_value):
+    return max(min_value, min(max_value, value))
+
+
+def _compute_city_pages(city, base_pages, city_scores, min_pages=1, max_pages=6):
+    """pages(ville)=clamp(1,6,floor(base*score(ville)))"""
+    tier = _tier_for_city(city)
+    tier_multiplier = TIER_MULTIPLIERS.get(tier, 1.0)
+
+    payload = city_scores.get(city) or city_scores.get(city.lower()) or {}
+    metrics_score = float(payload.get("score", 1.0))
+
+    global_score = tier_multiplier * metrics_score
+    pages = int(math.floor(base_pages * global_score))
+    return _clamp(pages, min_pages, max_pages), tier, global_score
 
 
 # PLUS DE WHITELIST ! On utilise les tags des APIs pour détecter le metal
@@ -188,7 +234,7 @@ def scraper_setlistfm_avance(
     """
     
     if not SETLIST_API_KEY:
-        print("❌ Clé API Setlist.fm manquante dans .env")
+        print("[ERROR] Cle API Setlist.fm manquante dans .env")
         return []
     
     url = "https://api.setlist.fm/rest/1.0/search/setlists"
@@ -220,7 +266,7 @@ def scraper_setlistfm_avance(
             data = response.json()
             setlists = data.get('setlist', [])
             
-            print(f"   📊 {len(setlists)} événements trouvés")
+            print(f"   [INFO] {len(setlists)} evenements trouves")
             
             for setlist in setlists[:max_results]:
                 try:
@@ -283,24 +329,24 @@ def scraper_setlistfm_avance(
                     }
                     
                     concerts_trouves.append(concert)
-                    print(f"   ✅ {artist_name} à {city_name} ({', '.join(genre_detecte)})")
+                    print(f"   [OK] {artist_name} a {city_name} ({', '.join(genre_detecte)})")
                 
                 except Exception as e:
-                    print(f"   ⚠️ Erreur parsing setlist: {e}")
+                    print(f"   [WARN] Erreur parsing setlist: {e}")
                     continue
             
-            print(f"   📈 {len(concerts_trouves)} concerts metal trouvés\n")
+            print(f"   [INFO] {len(concerts_trouves)} concerts metal trouves\n")
         
         elif response.status_code == 404:
-            print(f"   ℹ️ Aucun résultat trouvé")
+            print(f"   [INFO] Aucun resultat trouve")
         elif response.status_code == 401:
-            print(f"   ❌ Erreur d'authentification - Vérifiez votre clé API")
+            print(f"   [ERROR] Erreur d'authentification - Verifiez votre cle API")
         else:
-            print(f"   ⚠️ Erreur API: {response.status_code}")
+            print(f"   [WARN] Erreur API: {response.status_code}")
             print(f"   Message: {response.text[:200]}")
     
     except Exception as e:
-        print(f"❌ Erreur Setlist.fm: {e}")
+        print(f"[ERROR] Erreur Setlist.fm: {e}")
     
     return concerts_trouves
 
@@ -326,7 +372,14 @@ def scraper_setlistfm_par_artiste(artiste, max_results=20):
     return scraper_setlistfm_avance(artiste=artiste, max_results=max_results)
 
 
-def scraper_setlistfm_par_zone_geographique(villes_cibles=None, pages_par_ville=3):
+def scraper_setlistfm_par_zone_geographique(
+    villes_cibles=None,
+    pages_par_ville=3,
+    dynamic_paging=True,
+    setlist_quota=None,
+    min_pages=1,
+    max_pages=6,
+):
     """
     NOUVELLE STRATÉGIE : Recherche géographique exhaustive
     Scrape TOUS les concerts dans des zones géographiques définies
@@ -348,15 +401,37 @@ def scraper_setlistfm_par_zone_geographique(villes_cibles=None, pages_par_ville=
     
     country_codes = sorted({country for _, country in villes_cibles})
     zone_label = "France" if country_codes == ["FR"] else "/".join(country_codes)
-    print(f"🌍 Recherche géographique Setlist.fm sur {len(villes_cibles)} villes ({zone_label})...")
-    print(f"📄 {pages_par_ville} pages par ville = ~{pages_par_ville * 20} concerts potentiels/ville\n")
+    city_scores = get_city_setlist_scores(days=14) if dynamic_paging else {}
+
+    print(f"[SETLIST] Recherche geographique sur {len(villes_cibles)} villes ({zone_label})...")
+    print(f"[PAGES] base={pages_par_ville} | dynamic={dynamic_paging} | quota={setlist_quota}\n")
     
     for ville, country in villes_cibles:
-        print(f"📍 Scraping {ville}, {country}...")
-        concerts = scraper_setlistfm_par_ville(ville, country, pages=pages_par_ville)
+        if dynamic_paging:
+            pages_for_city, tier, score = _compute_city_pages(
+                ville,
+                base_pages=pages_par_ville,
+                city_scores=city_scores,
+                min_pages=min_pages,
+                max_pages=max_pages,
+            )
+        else:
+            pages_for_city, tier, score = pages_par_ville, _tier_for_city(ville), 1.0
+
+        print(f"[CITY] Scraping {ville}, {country} | tier={tier} | score={score:.2f} | pages={pages_for_city}")
+        concerts = scraper_setlistfm_par_ville(ville, country, pages=pages_for_city)
         if concerts:
-            print(f"   ✅ {len(concerts)} concerts trouvés")
+            print(f"   [OK] {len(concerts)} concerts trouves")
+
+        for concert in concerts:
+            concert.setdefault("source", f"setlistfm:tier-{tier.lower()}")
+
         tous_concerts.extend(concerts)
+
+        if setlist_quota is not None and len(tous_concerts) >= setlist_quota:
+            print(f"🛑 Quota Setlist atteint ({setlist_quota}), arrêt du batch")
+            break
+
         time.sleep(1)  # Respecter les limites API
     
     # Dédoublonner
@@ -369,7 +444,7 @@ def scraper_setlistfm_par_zone_geographique(villes_cibles=None, pages_par_ville=
             concerts_vus.add(cle)
             concerts_uniques.append(concert)
     
-    print(f"\n✅ Total: {len(concerts_uniques)} concerts uniques trouvés sur {len(tous_concerts)} résultats bruts")
+    print(f"\n[TOTAL] {len(concerts_uniques)} concerts uniques trouves sur {len(tous_concerts)} resultats bruts")
     return concerts_uniques
 
 

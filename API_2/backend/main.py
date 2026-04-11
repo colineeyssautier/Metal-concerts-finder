@@ -13,11 +13,21 @@ from sqlalchemy.orm import Session
 # On importe nos propres fichiers (le point indique le dossier actuel)
 import models
 import database
-from database import engine, get_db
+from database import engine, get_db, ensure_database_schema
 
 # Import du scraper continu basé sur grid géographique
 from continuous_scraper import scrape_france_grid_cycle
 from geo_constants import FRANCE_BOUNDS, DEFAULT_GRID_SIZE_KM, is_in_france_bounds
+from metrics import (
+    generate_daily_metrics,
+    generate_day0_audit,
+    export_to_json,
+    export_to_csv,
+    export_day0_audit_json,
+    export_day0_audit_csv,
+    get_metrics_summary,
+    METRICS_DIR,
+)
 
 from dotenv import load_dotenv
 
@@ -135,9 +145,27 @@ async def lifespan(app: FastAPI):
 
 # Cette ligne crée automatiquement les tables dans le fichier concerts.db 
 # si elles n'existent pas encore au lancement.
-models.Base.metadata.create_all(bind=engine)
+ensure_database_schema()
 
-app = FastAPI(lifespan=lifespan)
+from fastapi.openapi.docs import get_swagger_ui_html
+
+app = FastAPI(
+    title="Metal Finder API",
+    lifespan=lifespan,
+    docs_url=None,  # Désactive la route par défaut qui bug
+    redoc_url=None
+)
+
+# On recrée la route /docs proprement
+@app.get("/docs", include_in_schema=False)
+async def custom_swagger_ui_html():
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=app.title + " - Swagger UI",
+        oauth2_redirect_url=app.swagger_ui_oauth2_redirect_url,
+        swagger_js_url="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js",
+        swagger_css_url="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css",
+    )
 
 origins = [
     "http://127.0.0.1:5500", # L'adresse par défaut de Live Server VS Code
@@ -176,7 +204,7 @@ async def add_security_headers(request, call_next):
 
 # Clé API pour sécuriser l'envoi de données.
 # Alignée sur le reste du backend (ai_agent.py) qui utilise "changeme".
-API_KEY = "changeme"
+API_KEY = os.getenv("METAL_API_KEY", "changeme")
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Calcule la distance en km entre deux points GPS."""
@@ -200,6 +228,7 @@ def serialize_concert(concert: models.ConcertDB, distance_km: Optional[float] = 
         "lieu_lat": concert.lieu_lat,
         "lieu_lon": concert.lieu_lon,
         "popularite_score": concert.popularite_score,
+        "source": concert.source or "unknown",
     }
     if distance_km is not None:
         payload["distance_km"] = round(distance_km, 1)
@@ -228,7 +257,7 @@ def data_update(
         )
     
     # Création de l'objet pour la base de données
-    db_concert = models.ConcertDB(**concert.dict())
+    db_concert = models.ConcertDB(**concert.dict(), source="manual-api")
     
     # Sauvegarde dans la base SQLite
     db.add(db_concert)
@@ -475,6 +504,99 @@ async def manual_scraping_trigger(x_api_key: Optional[str] = Header(None)):
     return {
         "status": "triggered",
         "message": "Scraping lancé. Consultez les logs du serveur pour suivre la progression."
+    }
+
+
+# ============================================================================
+# ENDPOINTS MÉTRIQUES (JOUR 0 - DIAGNOSTICS)
+# ============================================================================
+
+@app.get("/api/metrics/today")
+def get_today_metrics():
+    """Retourne le dashboard des métriques d'aujourd'hui (JSON)."""
+    metrics = generate_daily_metrics()
+    return metrics
+
+
+@app.get("/api/metrics/audit")
+def get_day0_audit(
+    date: Optional[str] = Query(None, description="Date au format YYYY-MM-DD (par défaut: aujourd'hui)"),
+):
+    """Retourne l'audit Jour 0 combinant ingestion du jour et état actuel de la base."""
+    return generate_day0_audit(date)
+
+
+@app.get("/api/metrics/historical")
+def get_historical_metrics(
+    days: int = Query(7, ge=1, le=30, description="Nombre de jours à retourner")
+):
+    """Retourne un résumé des derniers N jours."""
+    summary = get_metrics_summary()
+    return summary
+
+
+@app.post("/api/metrics/export/json")
+def export_metrics_json(
+    date: Optional[str] = Query(None, description="Date au format YYYY-MM-DD (par défaut: aujourd'hui)"),
+    x_api_key: Optional[str] = Header(None),
+):
+    """Exporte les métriques en JSON. Retourne le chemin du fichier généré."""
+    check_api_key(x_api_key)
+    try:
+        path = export_to_json(date_str=date)
+        return {
+            "status": "success",
+            "file": str(path),
+            "message": f"Dashboard JSON généré: {path.name}",
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur export JSON: {str(e)}")
+
+
+@app.post("/api/metrics/export/csv")
+def export_metrics_csv(
+    date: Optional[str] = Query(None, description="Date au format YYYY-MM-DD (par défaut: aujourd'hui)"),
+    x_api_key: Optional[str] = Header(None),
+):
+    """Exporte les métriques brutes en CSV pour Excel/Google Sheets."""
+    check_api_key(x_api_key)
+    try:
+        path = export_to_csv(date_str=date)
+        return {
+            "status": "success",
+            "file": str(path),
+            "message": f"CSV brut généré: {path.name}",
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur export CSV: {str(e)}")
+
+
+@app.post("/api/metrics/export/audit")
+def export_day0_audit(
+    date: Optional[str] = Query(None, description="Date au format YYYY-MM-DD (par défaut: aujourd'hui)"),
+    x_api_key: Optional[str] = Header(None),
+):
+    """Exporte l'audit Jour 0 en JSON et en CSV."""
+    check_api_key(x_api_key)
+    try:
+        json_path = export_day0_audit_json(date_str=date)
+        csv_paths = export_day0_audit_csv(date_str=date)
+        return {
+            "status": "success",
+            "json_file": str(json_path),
+            "summary_csv": str(csv_paths["summary_csv"]),
+            "top_cities_csv": str(csv_paths["top_cities_csv"]),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur export audit: {str(e)}")
+
+
+@app.get("/api/metrics/dir")
+def get_metrics_directory():
+    """Retourne le chemin du répertoire de stockage des métriques."""
+    return {
+        "metrics_directory": str(METRICS_DIR),
+        "description": "Tous les fichiers de logs et dashboards y sont stockés",
     }
 
 if __name__ == "__main__":

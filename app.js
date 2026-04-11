@@ -1,8 +1,6 @@
 const searchForm = document.getElementById('search-form');
 const resultsContainer = document.getElementById('results-container');
 const upcomingContainer = document.getElementById('upcoming-concerts-container');
-const scrapingBtn = document.getElementById('scraping-btn');
-const scrapingStatus = document.getElementById('scraping-status');
 const API_BASE_URL = 'https://metal-finder-api.fly.dev';
 const DEFAULT_LOCATION_RADIUS_KM = 30;
 const NEARBY_RESULTS_LIMIT = 5;
@@ -243,8 +241,8 @@ async function loadUpcomingConcerts() {
         if (concerts.length === 0) {
             upcomingContainer.innerHTML = `
                 <div style="text-align: center; color: white; padding: 40px;">
-                    <p style="font-size: 1.2rem; margin-bottom: 20px;">🎸 No concerts in database yet!</p>
-                    <p style="color: #bbb;">Click the "Update Database (Admin)" button above to fetch metal concerts from the web.</p>
+                    <p style="font-size: 1.2rem; margin-bottom: 20px;">🎸 Pas encore de concerts affichés pour le moment.</p>
+                    <p style="color: #bbb;">On ajoute régulièrement de nouvelles dates metal en France. Reviens un peu plus tard.</p>
                 </div>
             `;
             return;
@@ -305,43 +303,6 @@ async function loadUpcomingConcerts() {
 window.addEventListener('DOMContentLoaded', () => {
     loadUpcomingConcerts();
 });
-
-// --- NOUVEAU : BOUTON DE SCRAPING ---
-if (scrapingBtn) {
-    scrapingBtn.addEventListener('click', async function() {
-        scrapingStatus.textContent = '⏳ Scraping en cours...';
-        scrapingBtn.disabled = true;
-        
-        try {
-            const response = await fetch(`${API_BASE_URL}/api/scraping/start`, {
-                method: 'POST',
-                headers: {
-                    'x-api-key': 'changeme' // Même clé que dans l'API
-                }
-            });
-            
-            const data = await response.json();
-            
-            if (response.ok) {
-                scrapingStatus.textContent = '✅ ' + data.message;
-                
-                // Recharger les concerts après 3 secondes
-                setTimeout(() => {
-                    loadUpcomingConcerts();
-                    scrapingStatus.textContent = '';
-                    scrapingBtn.disabled = false;
-                }, 3000);
-            } else {
-                scrapingStatus.textContent = '❌ Erreur: ' + data.detail;
-                scrapingBtn.disabled = false;
-            }
-        } catch (error) {
-            console.error('Erreur:', error);
-            scrapingStatus.textContent = '❌ Impossible de contacter l\'API';
-            scrapingBtn.disabled = false;
-        }
-    });
-}
 
 searchForm.addEventListener('submit', async function(event) {
     event.preventDefault(); 

@@ -17,6 +17,7 @@ class ConcertDB(Base):
     lieu_lat = Column(Float)
     lieu_lon = Column(Float)
     popularite_score = Column(Integer)
+    source = Column(String, index=True, nullable=True)
 
 # --- MODÈLE POUR LE CACHE DE GÉOCODAGE ---
 class GeocodeCache(Base):

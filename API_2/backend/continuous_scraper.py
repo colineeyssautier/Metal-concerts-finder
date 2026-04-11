@@ -18,9 +18,10 @@ from ai_agent import collect_future_concerts, insert_future_concerts
 from geo_constants import DEFAULT_GRID_SIZE_KM
 from geographic_grid import generate_france_grid
 from scraper_setlistfm import scraper_setlistfm_par_zone_geographique
+from metrics import print_today_report
 
 SCRAPING_STATE_FILE = os.path.join(os.path.dirname(__file__), ".scraping_state.json")
-GRID_CITY_BATCH_SIZE = 25
+GRID_CITY_BATCH_SIZE = 50
 
 TARGET_COUNTRY_CODES = {"FR"}
 LEGACY_ALIAS_REMOVAL_NOTE = "Deprecated legacy alias kept temporarily; remove after callers migrate to France-only names."
@@ -153,32 +154,45 @@ def scrape_france_grid_cycle(grid_size_km: int = DEFAULT_GRID_SIZE_KM, resume: b
         "errors": 0,
     }
 
+    # STAGE 1 : Sources globales — inséré immédiatement (résistant aux interruptions)
     print("[STAGE 1] Sources futures globales prioritaires\n")
-    global_concerts, _ = collect_future_concerts(include_setlist_fallback=False, target_min_results=80)
+    global_concerts, _ = collect_future_concerts(include_setlist_fallback=True, target_min_results=80)
     stats["global_concerts_found"] = len(global_concerts)
 
+    print(f"\n[STAGE 1 INSERT] Insertion immédiate de {len(global_concerts)} concerts globaux...\n")
+    stage1_metrics = insert_future_concerts(
+        global_concerts,
+        metrics_extra={
+            "mode": "continuous_cycle_stage1",
+            "global_concerts_found": len(global_concerts),
+        },
+        persist_metrics=True,
+    )
+    stats["total_concerts_inserted"] += stage1_metrics.get("inserted", 0)
+
+    # STAGE 2 : Complément local piloté par le grid
     print("\n[STAGE 2] Complément local piloté par le grid\n")
     city_batch, last_index, processed_cells = collect_grid_city_batch(grid, start_index, GRID_CITY_BATCH_SIZE)
     stats["cells_processed"] = processed_cells
 
     grid_concerts = collect_grid_fallback_concerts(city_batch)
     stats["grid_concerts_found"] = len(grid_concerts)
+    stats["total_concerts_found"] = len(global_concerts) + len(grid_concerts)
 
-    combined = global_concerts + grid_concerts
-    stats["total_concerts_found"] = len(combined)
-
-    metrics = insert_future_concerts(
-        combined,
-        metrics_extra={
-            "mode": "continuous_cycle",
-            "grid_size_km": grid_size_km,
-            "grid_batch_city_count": len(city_batch),
-            "grid_batch_cities": [f"{city},{country}" for city, country in city_batch],
-            "global_concerts_found": len(global_concerts),
-            "grid_concerts_found": len(grid_concerts),
-        },
-    )
-    stats["total_concerts_inserted"] = metrics.get("inserted", 0)
+    if grid_concerts:
+        print(f"\n[STAGE 2 INSERT] Insertion de {len(grid_concerts)} concerts grid...\n")
+        stage2_metrics = insert_future_concerts(
+            grid_concerts,
+            metrics_extra={
+                "mode": "continuous_cycle_stage2",
+                "grid_size_km": grid_size_km,
+                "grid_batch_city_count": len(city_batch),
+                "grid_batch_cities": [f"{city},{country}" for city, country in city_batch],
+                "grid_concerts_found": len(grid_concerts),
+            },
+            persist_metrics=True,
+        )
+        stats["total_concerts_inserted"] += stage2_metrics.get("inserted", 0)
 
     state["last_grid_point_index"] = last_index if last_index >= 0 else state.get("last_grid_point_index", 0)
     state["last_grid_size_km"] = grid_size_km
@@ -201,6 +215,10 @@ def scrape_france_grid_cycle(grid_size_km: int = DEFAULT_GRID_SIZE_KM, resume: b
     print(f"{'=' * 70}\n")
 
     stats["end_time"] = datetime.now()
+    
+    # Print metrics report for today
+    print_today_report()
+    
     return stats
 
 

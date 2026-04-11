@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Razibus National",
+    "url": "https://razibus.net/agenda.php",
+    "parser_type": "razibus_schema",
+    "is_active": true
+  },
+  {
+    "name": "Le Ferrailleur (Nantes)",
+    "url": "https://www.leferrailleur.fr/programmation",
+    "parser_type": "wp_events",
+    "is_active": false
+  }
+]

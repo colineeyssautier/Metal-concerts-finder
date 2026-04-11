@@ -11,8 +11,14 @@ from sqlalchemy.exc import IntegrityError
 # Import scrapers
 from scraper_setlistfm import detecter_genre_metal, scraper_setlistfm_par_zone_geographique, scraper_setlistfm_avance
 from scraping_metrics import save_scraping_metrics
+from metrics import (
+    log_concert_inserted,
+    log_concert_rejected,
+    log_concert_skipped,
+    log_scraping_error,
+)
 from geo_constants import is_in_france_bounds
-from database import SessionLocal
+from database import SessionLocal, ensure_database_schema
 import models
 
 # --- CONFIGURATION ---
@@ -86,9 +92,9 @@ def get_coordinates(ville):
             if is_in_france_bounds(*coords):
                 CITY_COORDINATES_CACHE[cache_key] = coords
                 return coords
-            print(f"⚠️ Cache DB ignoré hors bornes France pour {ville}: ({coords[0]:.3f}, {coords[1]:.3f})")
+            print(f"[WARN] Cache DB ignore hors bornes France pour {ville}: ({coords[0]:.3f}, {coords[1]:.3f})")
     except Exception as e:
-        print(f"⚠️ Erreur lecture cache géocodage pour {ville}: {e}")
+        print(f"[WARN] Erreur lecture cache geocodage pour {ville}: {e}")
         logger.exception("Geocode cache read failed for %s", ville)
     finally:
         db.close()
@@ -114,12 +120,12 @@ def get_coordinates(ville):
             raw_address = location.raw.get("address", {}) if hasattr(location, "raw") else {}
             country_code = str(raw_address.get("country_code", "")).lower()
             if country_code and country_code != "fr":
-                print(f"⚠️ Résultat Nominatim rejeté hors France pour {ville}: {country_code}")
+                print(f"[WARN] Resultat Nominatim rejete hors France pour {ville}: {country_code}")
                 return None, None
 
             coords = (location.latitude, location.longitude)
             if not is_in_france_bounds(*coords):
-                print(f"⚠️ Résultat Nominatim rejeté hors bornes France pour {ville}: ({coords[0]:.3f}, {coords[1]:.3f})")
+                print(f"[WARN] Resultat Nominatim rejete hors bornes France pour {ville}: ({coords[0]:.3f}, {coords[1]:.3f})")
                 return None, None
 
             db = SessionLocal()
@@ -145,7 +151,7 @@ def get_coordinates(ville):
                 db.rollback()
             except Exception as e:
                 db.rollback()
-                print(f"⚠️ Erreur écriture cache géocodage pour {ville}: {e}")
+                print(f"[WARN] Erreur ecriture cache geocodage pour {ville}: {e}")
                 logger.exception("Geocode cache write failed for %s", ville)
             finally:
                 db.close()
@@ -153,7 +159,7 @@ def get_coordinates(ville):
             CITY_COORDINATES_CACHE[cache_key] = coords
             return coords
     except Exception as e:
-        print(f"⚠️ Erreur de géocodage pour {ville}: {e}")
+        print(f"[WARN] Erreur de geocodage pour {ville}: {e}")
         logger.exception("Geocoding failed for %s", ville)
     return None, None
 
@@ -184,10 +190,11 @@ def resolve_collection_coordinates(ville, source, latitude=None, longitude=None)
 
     return lat, lon
 
-def inserer_directement_en_base(concert_data):
+def inserer_directement_en_base(concert_data, source="unknown"):
     """Insère directement dans la base SQLite sans passer par l'API"""
     db = None
     try:
+        ensure_database_schema()
         db = SessionLocal()
         
         # Check if concert already exists (same band, city, and date)
@@ -199,10 +206,18 @@ def inserer_directement_en_base(concert_data):
         
         if existing:
             print(f"[SKIP] {concert_data['groupe_nom']} in {concert_data['lieu_ville']} already exists")
+            log_concert_rejected(
+                source=source,
+                rejection_code="duplicate_concert",
+                concert_group=concert_data['groupe_nom'],
+                concert_city=concert_data['lieu_ville'],
+                concert_date=str(concert_data['date_concert']),
+            )
             return False
         
         # Créer l'objet concert
-        db_concert = models.ConcertDB(**concert_data)
+        db_payload = {**concert_data, "source": source}
+        db_concert = models.ConcertDB(**db_payload)
         
         # Sauvegarder
         db.add(db_concert)
@@ -210,6 +225,17 @@ def inserer_directement_en_base(concert_data):
         db.refresh(db_concert)
         
         print(f"[SUCCESS] {concert_data['groupe_nom']} added (ID: {db_concert.id})")
+        
+        # Log insertion success
+        log_concert_inserted(
+            source=source,
+            concert_group=concert_data['groupe_nom'],
+            concert_city=concert_data['lieu_ville'],
+            concert_date=str(concert_data['date_concert']),
+            latitude=concert_data['lieu_lat'],
+            longitude=concert_data['lieu_lon'],
+        )
+        
         return True
     except Exception as e:
         if db is not None:
@@ -219,6 +245,12 @@ def inserer_directement_en_base(concert_data):
             concert_data.get("groupe_nom"),
             concert_data.get("lieu_ville"),
             concert_data.get("date_concert"),
+        )
+        
+        log_scraping_error(
+            source=source,
+            error="Database insert failed",
+            details=str(e),
         )
         raise
     finally:
@@ -239,15 +271,15 @@ def scraper_songkick():
         try:
             target_lat, target_lon = resolve_collection_coordinates(target_city, "songkick-seed")
             if target_lat is None or target_lon is None:
-                print(f"⚠️ Seed Songkick ignoré hors France ou non résolu: {target_city}")
+                print(f"[WARN] Seed Songkick ignore hors France ou non resolu: {target_city}")
                 continue
 
-            print(f"🔍 Scraping Songkick France: {target_city} ({url})")
+            print(f"[SONGKICK] Scraping France: {target_city} ({url})")
             headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
             response = requests.get(url, headers=headers, timeout=10)
             
             if response.status_code != 200:
-                print(f"⚠️ Erreur {response.status_code} pour {url}")
+                print(f"[WARN] Erreur {response.status_code} pour {url}")
                 continue
                 
             soup = BeautifulSoup(response.text, 'html.parser')
@@ -297,29 +329,32 @@ def scraper_songkick():
                         "lieu_lat": target_lat,
                         "lieu_lon": target_lon,
                     })
-                    print(f"✅ Trouvé: {nom_groupe} à {venue_name} ({ville})")
+                    print(f"[OK] Trouve: {nom_groupe} a {venue_name} ({ville})")
                     
                 except Exception as e:
-                    print(f"⚠️ Erreur parsing événement: {e}")
+                    print(f"[WARN] Erreur parsing evenement: {e}")
                     logger.exception("Songkick event parsing failed for %s (%s)", target_city, url)
                     continue
             
             time.sleep(2)  # Pause entre les requêtes
             
         except Exception as e:
-            print(f"❌ Erreur scraping {url}: {e}")
+            print(f"[ERROR] Erreur scraping {url}: {e}")
             logger.exception("Songkick scraping failed for %s", url)
             continue
     
     return concerts_trouves
 
-def scraper_bandsintown(max_artists=None, max_events_per_artist=5):
+def scraper_bandsintown(max_artists=None, max_events_per_artist=5, artists_override=None):
     """Scrape les concerts à venir via Bandsintown pour un large catalogue d'artistes metal."""
     concerts_trouves = []
 
-    artist_catalog = BANDSINTOWN_ARTISTS[:max_artists] if max_artists else BANDSINTOWN_ARTISTS
+    if artists_override is not None:
+        artist_catalog = artists_override
+    else:
+        artist_catalog = BANDSINTOWN_ARTISTS[:max_artists] if max_artists else BANDSINTOWN_ARTISTS
 
-    print(f"🔍 Recherche de concerts via Bandsintown API pour {len(artist_catalog)} groupes...")
+    print(f"[BANDSINTOWN] Recherche de concerts API pour {len(artist_catalog)} groupes...")
 
     for band in artist_catalog:
         try:
@@ -376,12 +411,12 @@ def scraper_bandsintown(max_artists=None, max_events_per_artist=5):
                         "lieu_lat": lat,
                         "lieu_lon": lon,
                     })
-                    print(f"✅ Trouvé: {band} à {ville}")
+                    print(f"[OK] Trouve: {band} a {ville}")
                 
             time.sleep(0.3)  # Respecter les limites de l'API
             
         except Exception as e:
-            print(f"⚠️ Erreur pour {band}: {e}")
+            print(f"[WARN] Erreur pour {band}: {e}")
             logger.exception("Bandsintown scraping failed for %s", band)
             continue
     
@@ -391,7 +426,18 @@ def scraper_bandsintown(max_artists=None, max_events_per_artist=5):
 def dedupe_concerts(concerts_bruts):
     """Déduplique les concerts bruts en conservant la source la plus fiable."""
     deduped_concerts = {}
-    source_priority = {"bandsintown": 4, "songkick": 3, "rss": 2, "setlistfm": 1, "setlistfm-grid": 1}
+
+    def source_rank(source_name):
+        source_name = str(source_name or "unknown").strip().lower()
+        if source_name.startswith("bandsintown"):
+            return 4
+        if source_name.startswith("songkick"):
+            return 3
+        if source_name.startswith("rss") or source_name.startswith("html"):
+            return 2
+        if source_name.startswith("setlistfm"):
+            return 1
+        return 0
 
     for item in concerts_bruts:
         source = item.get("source", "unknown")
@@ -401,13 +447,20 @@ def dedupe_concerts(concerts_bruts):
             deduped_concerts[key] = item
             continue
 
-        if source_priority.get(source, 0) > source_priority.get(existing.get("source", "unknown"), 0):
+        if source_rank(source) > source_rank(existing.get("source", "unknown")):
             deduped_concerts[key] = item
 
     return list(deduped_concerts.values())
 
 
-def collect_future_concerts(include_setlist_fallback=True, setlist_cities=None, target_min_results=80):
+def collect_future_concerts(
+    include_setlist_fallback=True,
+    setlist_cities=None,
+    target_min_results=80,
+    early_setlist_threshold=220,
+    setlist_quota=350,
+    setlist_base_pages=3,
+):
     """Collecte des concerts à venir en priorisant les sources agenda."""
     concerts_bruts = []
     source_counter = Counter()
@@ -452,22 +505,48 @@ def collect_future_concerts(include_setlist_fallback=True, setlist_cities=None, 
             print(f"[WARNING] Songkick error: {e}\n")
             logger.exception("Songkick collection failed")
 
-    if include_setlist_fallback and len(concerts_bruts) < target_min_results:
-        print("[SEARCH] Trying Setlist.fm fallback (coverage boost)...\n")
+    # --- ARTIST DISCOVERY PIPELINE ---
+    # Setlist.fm contient uniquement des setlists PASSÉS (archive historique).
+    # On l'utilise donc pour découvrir quels artistes ont joué en France récemment,
+    # puis on interroge Bandsintown pour LEURS prochains concerts.
+    should_discover_artists = include_setlist_fallback and (
+        len(concerts_bruts) < early_setlist_threshold
+        or source_counter.get("bandsintown", 0) < 25
+    )
+
+    if should_discover_artists:
+        print("[SEARCH] Artist discovery via Setlist.fm (recent FR gigs) -> Bandsintown upcoming...\n")
         try:
-            concerts_setlist = scraper_setlistfm_par_zone_geographique(
+            # Étape 1 : découvrir les artistes actifs en France (setlists 3 derniers mois)
+            recent_setlists = scraper_setlistfm_par_zone_geographique(
                 villes_cibles=setlist_cities,
-                pages_par_ville=2
+                pages_par_ville=2,
+                dynamic_paging=False,
+                setlist_quota=200,
             )
-            if concerts_setlist:
-                for concert in concerts_setlist:
-                    concert.setdefault("source", "setlistfm")
-                concerts_bruts.extend(concerts_setlist)
-                source_counter["setlistfm"] += len(concerts_setlist)
-                print(f"[SUCCESS] Setlist.fm fallback found {len(concerts_setlist)} concerts\n")
+            discovered_artists = list({
+                c.get("groupe") for c in recent_setlists if c.get("groupe")
+            })[:60]
+
+            if discovered_artists:
+                print(f"[DISCOVERY] {len(discovered_artists)} artistes actifs en France trouves via Setlist.fm")
+                print("[SEARCH] Querying Bandsintown for upcoming shows of discovered artists...\n")
+                # Étape 2 : concerts futurs de ces artistes via Bandsintown
+                concerts_discovered = scraper_bandsintown(
+                    artists_override=discovered_artists,
+                    max_events_per_artist=5,
+                )
+                if concerts_discovered:
+                    concerts_bruts.extend(concerts_discovered)
+                    source_counter["bandsintown_discovered"] += len(concerts_discovered)
+                    print(f"[SUCCESS] Artist discovery pipeline: {len(concerts_discovered)} upcoming concerts\n")
+                else:
+                    print("[INFO] No upcoming concerts found for discovered artists\n")
+            else:
+                print("[INFO] No artists discovered from Setlist.fm\n")
         except Exception as e:
-            print(f"[WARNING] Setlist.fm error: {e}\n")
-            logger.exception("Setlist.fm fallback collection failed")
+            print(f"[WARNING] Artist discovery pipeline error: {e}\n")
+            logger.exception("Artist discovery pipeline failed")
 
     return dedupe_concerts(concerts_bruts), source_counter
 
@@ -485,65 +564,102 @@ def insert_future_concerts(concerts_bruts, metrics_extra=None, persist_metrics=T
     source_counter = Counter(item.get("source", "unknown") for item in concerts_bruts)
 
     for item in concerts_bruts:
-        print(f"Processing: {item['groupe']} in {item['ville']}...")
+        source = item.get("source", "unknown")
+        concert_group = item.get("groupe")
+        concert_city = item.get("ville")
+        concert_date = item.get("date")
+        
+        print(f"Processing: {concert_group} in {concert_city}...")
 
         lat = item.get("lieu_lat")
         lon = item.get("lieu_lon")
         if lat is None or lon is None:
-            lat, lon = get_coordinates(item["ville"])
+            lat, lon = get_coordinates(concert_city)
 
         if lat is None or lon is None:
-            print(f"[SKIP] No coordinates found for {item['ville']}")
+            print(f"[SKIP] No coordinates found for {concert_city}")
+            log_concert_rejected(
+                source=source,
+                rejection_code="no_coordinates",
+                concert_group=concert_group,
+                concert_city=concert_city,
+                concert_date=concert_date,
+            )
             skipped_count += 1
             continue
 
         if not is_in_france_bounds(lat, lon):
-            print(f"[SKIP] Outside France bounds for {item['ville']} ({lat:.3f}, {lon:.3f})")
+            print(f"[SKIP] Outside France bounds for {concert_city} ({lat:.3f}, {lon:.3f})")
+            log_concert_rejected(
+                source=source,
+                rejection_code="outside_france_bounds",
+                concert_group=concert_group,
+                concert_city=concert_city,
+                concert_date=concert_date,
+                latitude=lat,
+                longitude=lon,
+            )
             skipped_count += 1
             continue
 
         date_obj = parse_concert_datetime(item.get("date"))
         if not date_obj:
-            print(f"[SKIP] Invalid date for {item['groupe']}")
+            print(f"[SKIP] Invalid date for {concert_group}")
+            log_concert_rejected(
+                source=source,
+                rejection_code="invalid_date",
+                concert_group=concert_group,
+                concert_city=concert_city,
+                concert_date=concert_date,
+            )
             skipped_count += 1
             continue
 
         if date_obj < datetime.now():
-            print(f"[SKIP] Past concert for {item['groupe']} ({date_obj.isoformat()})")
+            print(f"[SKIP] Past concert for {concert_group} ({date_obj.isoformat()})")
+            log_concert_rejected(
+                source=source,
+                rejection_code="date_in_past",
+                concert_group=concert_group,
+                concert_city=concert_city,
+                concert_date=str(date_obj),
+                latitude=lat,
+                longitude=lon,
+            )
             skipped_count += 1
             continue
 
         donnees_propres = {
-            "groupe_nom": item["groupe"],
+            "groupe_nom": concert_group,
             "subgenre": item["genre"],
             "date_concert": date_obj,
-            "lieu_ville": item["ville"],
+            "lieu_ville": concert_city,
             "lieu_lat": lat,
             "lieu_lon": lon,
             "popularite_score": random.randint(10, 100)
         }
 
         try:
-            result = inserer_directement_en_base(donnees_propres)
+            result = inserer_directement_en_base(donnees_propres, source=source)
             if result:
                 inserted_count += 1
-                inserted_cities.add(item["ville"])
+                inserted_cities.add(concert_city)
             else:
                 skipped_count += 1
         except Exception as e:
             logger.exception(
                 "Insert pipeline failed for %s in %s from source %s",
-                item.get("groupe"),
-                item.get("ville"),
-                item.get("source", "unknown"),
+                concert_group,
+                concert_city,
+                source,
             )
             error_count += 1
             skipped_count += 1
             if len(error_samples) < 5:
                 error_samples.append({
-                    "groupe": item.get("groupe"),
-                    "ville": item.get("ville"),
-                    "source": item.get("source", "unknown"),
+                    "groupe": concert_group,
+                    "ville": concert_city,
+                    "source": source,
                     "error": str(e),
                 })
 

@@ -1,0 +1,59 @@
+{
+  "date": "2026-04-10",
+  "summary": {
+    "total_inserted": 5,
+    "total_rejected": 8,
+    "total_processed": 13,
+    "overall_success_rate_percent": 38.5
+  },
+  "by_source": {
+    "bandsintown": {
+      "inserted": 0,
+      "rejected": 4,
+      "total_attempted": 4,
+      "success_rate_percent": 0.0
+    },
+    "setlistfm": {
+      "inserted": 5,
+      "rejected": 0,
+      "total_attempted": 5,
+      "success_rate_percent": 100.0
+    },
+    "songkick": {
+      "inserted": 0,
+      "rejected": 4,
+      "total_attempted": 4,
+      "success_rate_percent": 0.0
+    }
+  },
+  "rejection_breakdown": {
+    "no_coordinates": {
+      "count": 2,
+      "description": "Pas de coordonnées trouvées (géocodage échoué)",
+      "percent_of_rejections": 25.0
+    },
+    "outside_france_bounds": {
+      "count": 2,
+      "description": "Coordonnées en dehors des bornes France",
+      "percent_of_rejections": 25.0
+    },
+    "date_in_past": {
+      "count": 2,
+      "description": "Concert passé (date < maintenant)",
+      "percent_of_rejections": 25.0
+    },
+    "duplicate_concert": {
+      "count": 2,
+      "description": "Doublon détecté (même groupe + venue + date)",
+      "percent_of_rejections": 25.0
+    }
+  },
+  "top_cities": {
+    "Paris": 5
+  },
+  "quality_metrics": {
+    "best_source_by_success_rate": "setlistfm",
+    "worst_rejection_code": "no_coordinates",
+    "top_city": "Paris"
+  }
+}
