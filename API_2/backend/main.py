@@ -15,9 +15,9 @@ import models
 import database
 from database import engine, get_db, ensure_database_schema
 
-# Import du scraper continu basé sur grid géographique
-from continuous_scraper import scrape_france_grid_cycle
-from geo_constants import FRANCE_BOUNDS, DEFAULT_GRID_SIZE_KM, is_in_france_bounds
+# Import du service de scraping piloté par sources.json
+from scraper_service import scraper_service
+from geo_constants import is_in_france_bounds
 from metrics import (
     generate_daily_metrics,
     generate_day0_audit,
@@ -34,16 +34,14 @@ from dotenv import load_dotenv
 # Charger le fichier .env
 load_dotenv()
 
-# ... le reste des imports ...
-
 # Variable globale pour le scheduler
 scraping_task = None
 startup_scraping_task = None
 
 
-async def run_grid_scrape_in_background(grid_size_km: int = DEFAULT_GRID_SIZE_KM, resume: bool = True):
-    """Exécute un cycle de scraping synchrone sans bloquer la boucle async."""
-    await asyncio.to_thread(scrape_france_grid_cycle, grid_size_km=grid_size_km, resume=resume)
+async def run_scraper_service_in_background():
+    """Exécute un cycle de scraping via le service (non-bloquant)."""
+    await asyncio.to_thread(asyncio.run, scraper_service.run_scraping_cycle())
 
 
 def launch_background_task(coro: asyncio.Future):
@@ -64,13 +62,13 @@ def launch_background_task(coro: asyncio.Future):
     return task
 
 async def scraping_automatique():
-    """Tâche en arrière-plan qui lance le scraping du grid toutes les 24h"""
+    """Tâche en arrière-plan qui lance le scraping configuration-driven toutes les 24h"""
     while True:
         try:
-            print(f"\n🔄 [AUTO-SCRAPING] Lancement du scraping géographique France (grid {DEFAULT_GRID_SIZE_KM}km x {DEFAULT_GRID_SIZE_KM}km)...")
+            print(f"\n🔄 [AUTO-SCRAPING] Lancement du scraping des sources configurées...")
             # Exécuter dans le threadpool asyncio pour éviter les threads daemon orphelins
-            await run_grid_scrape_in_background(grid_size_km=DEFAULT_GRID_SIZE_KM, resume=True)
-            print("✅ [AUTO-SCRAPING] Scraping du grid démarré en arrière-plan\n")
+            await run_scraper_service_in_background()
+            print("✅ [AUTO-SCRAPING] Scraping terminé\n")
         except Exception as e:
             print(f"❌ [AUTO-SCRAPING] Erreur: {e}")
         
@@ -93,41 +91,31 @@ async def lifespan(app: FastAPI):
     now = datetime.now()
     deleted_count = db.query(models.ConcertDB).filter(models.ConcertDB.date_concert < now).delete()
     db.commit()
-
-    # Supprimer les concerts hors France (historique ancien éventuel)
-    deleted_outside_france = db.query(models.ConcertDB).filter(
-        (models.ConcertDB.lieu_lat < FRANCE_BOUNDS["min_lat"]) |
-        (models.ConcertDB.lieu_lat > FRANCE_BOUNDS["max_lat"]) |
-        (models.ConcertDB.lieu_lon < FRANCE_BOUNDS["min_lon"]) |
-        (models.ConcertDB.lieu_lon > FRANCE_BOUNDS["max_lon"])
-    ).delete(synchronize_session=False)
-    db.commit()
     
     if deleted_count > 0:
         print(f"🧹 Nettoyage : {deleted_count} concerts passés supprimés")
-    if deleted_outside_france > 0:
-        print(f"🧭 Nettoyage : {deleted_outside_france} concerts hors France supprimés")
     
     concert_count = db.query(models.ConcertDB).count()
     db.close()
     
     if concert_count == 0:
         print("⚠️  Base de données vide détectée")
-        print("🤖 Lancement d'un scraping initial du grid géographique...")
+        print("🤖 Lancement d'un scraping initial des sources...")
         print("="*60 + "\n")
         
-        # Lancer le scraping du grid en arrière-plan sans thread daemon dédié
+        # Lancer le scraping des sources en arrière-plan sans thread daemon dédié
         global startup_scraping_task
         startup_scraping_task = launch_background_task(
-            run_grid_scrape_in_background(grid_size_km=DEFAULT_GRID_SIZE_KM, resume=False)
+            run_scraper_service_in_background()
         )
-        print("✅ Scraping initial du grid lancé en arrière-plan\n")
+        print("✅ Scraping initial des sources lancé en arrière-plan\n")
     else:
         print(f"✅ Base de données contient {concert_count} concerts à venir")
         print("="*60 + "\n")
     
-    print("📅 Auto-scraping activé : chaque cycle scrape le grid complet")
-    print(f"📊 Grille: France quadrillée en cellules de {DEFAULT_GRID_SIZE_KM}km x {DEFAULT_GRID_SIZE_KM}km")
+    active_sources_count = len(scraper_service.get_active_sources())
+    print(f"📅 Auto-scraping activé : chaque cycle scrape les sources configurées")
+    print(f"📡 Sources actives: {active_sources_count} (lire sources.json)")
     print("="*60 + "\n")
     
     # Lancer la tâche de scraping automatique toutes les 24h
@@ -229,6 +217,8 @@ def serialize_concert(concert: models.ConcertDB, distance_km: Optional[float] = 
         "lieu_lon": concert.lieu_lon,
         "popularite_score": concert.popularite_score,
         "source": concert.source or "unknown",
+        "source_url": concert.source_url,
+        "ticket_url": concert.source_url,
     }
     if distance_km is not None:
         payload["distance_km"] = round(distance_km, 1)
@@ -400,15 +390,15 @@ def start_scraping(
     background_tasks: BackgroundTasks,
     x_api_key: Optional[str] = Header(None)
 ):
-    """Déclenche le scraping de concerts metal en arrière-plan."""
+    """Déclenche le scraping des sources configurées en arrière-plan."""
     check_api_key(x_api_key)
     
-    # Lancer le scraping en tâche d'arrière-plan
-    background_tasks.add_task(scrape_france_grid_cycle, grid_size_km=DEFAULT_GRID_SIZE_KM, resume=True)
+    # Lancer le scraping des sources en tâche d'arrière-plan
+    background_tasks.add_task(asyncio.run, scraper_service.run_scraping_cycle())
     
     return {
         "status": "started",
-        "message": "Le scraping de concerts a été lancé en arrière-plan. Les résultats seront ajoutés automatiquement à la base de données."
+        "message": "Le scraping des sources configurées a été lancé en arrière-plan. Les résultats seront ajoutés automatiquement à la base de données."
     }
 
 @app.get("/api/geocode")
@@ -499,11 +489,11 @@ async def manual_scraping_trigger(x_api_key: Optional[str] = Header(None)):
     check_api_key(x_api_key)
 
     # Exécution non bloquante via asyncio/threadpool, sans thread daemon manuel.
-    launch_background_task(run_grid_scrape_in_background(grid_size_km=DEFAULT_GRID_SIZE_KM, resume=True))
+    launch_background_task(run_scraper_service_in_background())
     
     return {
         "status": "triggered",
-        "message": "Scraping lancé. Consultez les logs du serveur pour suivre la progression."
+        "message": "Scraping des sources configurées lancé. Consultez les logs du serveur pour suivre la progression."
     }
 
 

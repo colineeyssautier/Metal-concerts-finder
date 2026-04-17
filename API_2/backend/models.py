@@ -18,6 +18,7 @@ class ConcertDB(Base):
     lieu_lon = Column(Float)
     popularite_score = Column(Integer)
     source = Column(String, index=True, nullable=True)
+    source_url = Column(String, nullable=True)
 
 # --- MODÈLE POUR LE CACHE DE GÉOCODAGE ---
 class GeocodeCache(Base):
@@ -40,6 +41,7 @@ class ConcertBase(BaseModel):
     lieu_lat: float
     lieu_lon: float
     popularite_score: int
+    source_url: Optional[str] = None
 
     class Config:
         from_attributes = True # Permet de convertir les objets SQLAlchemy en Pydantic

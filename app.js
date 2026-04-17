@@ -45,6 +45,8 @@ function createConcertCard(concert, options = {}) {
         ? `<p class="event-details distance-line">Distance: ${formatDistance(concert.distance_km)}</p>`
         : '';
 
+    const detailsUrl = concert.source_url || '';
+
     card.innerHTML = `
         <div class="card-image" style="background-color: #333; display:flex; align-items:center; justify-content:center;">
             <span style="font-size: 2rem;">🤘</span>
@@ -55,9 +57,25 @@ function createConcertCard(concert, options = {}) {
           <p class="event-details">📍 ${concert.lieu_ville}</p>
           <p class="event-details">🗓️ ${dateReadable}</p>
           ${distanceLine}
-          <button class="buy-button">Details</button>
+          <button class="buy-button details-button" data-details-url="${detailsUrl}">Details</button>
         </div>
     `;
+
+    const detailsBtn = card.querySelector('.details-button');
+    if (detailsBtn) {
+        const url = detailsBtn.dataset.detailsUrl;
+        if (url && url.trim() !== '') {
+            detailsBtn.addEventListener('click', () => {
+                window.open(url, '_blank', 'noopener');
+            });
+        } else {
+            detailsBtn.classList.add('disabled');
+            detailsBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                alert('No detail link available for this concert yet.');
+            });
+        }
+    }
 
     return card;
 }
@@ -253,6 +271,7 @@ async function loadUpcomingConcerts() {
             card.className = 'evenement-card';
             const dateObj = new Date(concert.date_concert);
             const dateReadable = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            const detailsUrl = concert.source_url || '';
             
             let genres = concert.subgenre;
             if (Array.isArray(genres)) genres = genres.join(', ');
@@ -267,28 +286,21 @@ async function loadUpcomingConcerts() {
                                     <p class="event-details">📍 ${concert.lieu_ville}</p>
                                     <p class="event-details">🗓️ ${dateReadable}</p>
                                     <div class="card-actions">
-                                        <button class="buy-button details-button">Details</button>
-                                        <button class="ticket-button" data-ticket-url="${concert.ticket_url || ''}">Get Tickets</button>
+                                        <button class="buy-button details-button" data-details-url="${detailsUrl}">Details</button>
                                     </div>
                                 </div>
                         `;
                         upcomingContainer.appendChild(card);
 
-                        // Attach behavior to ticket button: open link if provided, otherwise show a placeholder message
-                        const ticketBtn = card.querySelector('.ticket-button');
-                        if (ticketBtn) {
-                            const url = ticketBtn.dataset.ticketUrl;
+                        const detailsBtn = card.querySelector('.details-button');
+                        if (detailsBtn) {
+                            const url = detailsBtn.dataset.detailsUrl;
                             if (url && url.trim() !== '') {
-                                ticketBtn.addEventListener('click', () => {
+                                detailsBtn.addEventListener('click', () => {
                                     window.open(url, '_blank', 'noopener');
                                 });
                             } else {
-                                ticketBtn.classList.add('disabled');
-                                ticketBtn.addEventListener('click', (e) => {
-                                    e.preventDefault();
-                                    // Friendly placeholder for future behaviour
-                                    alert('Ticket links will be available when the site is live.');
-                                });
+                                detailsBtn.classList.add('disabled');
                             }
                         }
         });

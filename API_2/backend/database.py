@@ -56,7 +56,10 @@ def ensure_database_schema():
     with engine.begin() as connection:
         if "source" not in columns:
             connection.execute(text("ALTER TABLE concerts ADD COLUMN source VARCHAR"))
+        if "source_url" not in columns:
+            connection.execute(text("ALTER TABLE concerts ADD COLUMN source_url VARCHAR"))
         connection.execute(text("CREATE INDEX IF NOT EXISTS ix_concerts_source ON concerts (source)"))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_concerts_source_url ON concerts (source_url)"))
 
 def get_db():
     db = SessionLocal()

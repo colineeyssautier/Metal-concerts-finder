@@ -636,7 +636,8 @@ def insert_future_concerts(concerts_bruts, metrics_extra=None, persist_metrics=T
             "lieu_ville": concert_city,
             "lieu_lat": lat,
             "lieu_lon": lon,
-            "popularite_score": random.randint(10, 100)
+            "popularite_score": random.randint(10, 100),
+            "source_url": item.get("source_url") or item.get("url") or item.get("ticket_url"),
         }
 
         try:

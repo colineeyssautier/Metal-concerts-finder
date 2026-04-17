@@ -7,5 +7,6 @@ geopy
 beautifulsoup4
 sqlalchemy
 python-dotenv
+python-dateutil
 a2wsgi
 feedparser

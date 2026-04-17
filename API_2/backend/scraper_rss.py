@@ -1,11 +1,15 @@
-"""Scraper RSS : récupère les concerts depuis des flux RSS de salles France-only."""
 import feedparser
 import re
 import json
 from datetime import datetime
 import time
 import requests
+import urllib3
 from bs4 import BeautifulSoup
+from typing import Any, Dict, List, Optional
+
+# Tolérance SSL pour petites infrastructures mal configurées.
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 SALLES_RSS = {
     # Paris
@@ -242,123 +246,259 @@ def extraire_date_html(text):
     return "2026-06-01T20:00:00"
 
 
-def _extract_html_events(config, timeout=12):
-    events = []
+def extract_universal_events(config: Dict[str, Any], timeout: int = 15) -> List[Dict[str, Any]]:
+    """Extracteur Universel : Tente le JSON-LD d'abord, puis le HTML en secours."""
+    events: List[Dict[str, Any]] = []
+    url = str(config.get("url") or "").strip()
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+
+    if not url:
+        return events
+
     try:
-        response = requests.get(config["url"], timeout=timeout, headers={"User-Agent": "metal-finder-bot/1.0"})
+        # 1. Télécharger la page en tolérant les petits soucis SSL.
+        response = requests.get(url, timeout=timeout, headers=headers, verify=False)
         if response.status_code != 200:
             return events
 
         soup = BeautifulSoup(response.text, "html.parser")
-        selectors = config.get("selectors") or ["article", ".event", ".agenda-item", "li", ".post"]
-        candidates = []
-        for selector in selectors:
-            candidates.extend(soup.select(selector))
-        # dedupe by object id while preserving order
-        seen_nodes = set()
-        deduped_candidates = []
-        for node in candidates:
-            node_id = id(node)
-            if node_id in seen_nodes:
-                continue
-            seen_nodes.add(node_id)
-            deduped_candidates.append(node)
-        candidates = deduped_candidates
-        if not candidates:
-            candidates = soup.find_all(["a", "h2", "h3", "li"])[:120]
 
-        MERCH_PATTERNS = re.compile(
-            r"(?i)\b(t-shirt|hoodie|sweatshirt|mug|poster|tote|cap|beanie|patch|sticker"
-            r"|short|polo|jacket|veste|casquette|bonnet|sac|pochette"
-            r"|\d+[,\.]\d{2}\s*€|\d+\s*€|\$\d+)\b"
-        )
-        for node in candidates[:140]:
-            text = " ".join(node.get_text(" ", strip=True).split())
-            if len(text) < 8:
-                continue
-            # Exclure les items de merchandising
-            if MERCH_PATTERNS.search(text):
-                continue
-            hints = [h.lower() for h in config.get("genre_hints", [])]
-            text_lower = text.lower()
-            hint_match = any(h in text_lower for h in hints) if hints else False
-            if not detecter_genre_metal(text) and not hint_match:
-                continue
-
-            a_tag = node.find("a") if hasattr(node, "find") else None
-            url = a_tag.get("href") if a_tag else config["url"]
-            if url and url.startswith("/"):
-                base = re.match(r"https?://[^/]+", config["url"])
-                if base:
-                    url = base.group(0) + url
-
-            # Heuristique simple pour nom d'artiste
-            group = text.split(" - ")[0].split(" | ")[0].strip()
-            if len(group) > 120:
-                group = group[:120]
-
-            source_key = config.get("source_key") or config['lieu'].lower().replace(' ', '-')
-
-            events.append({
-                "groupe": group or f"Event {config['lieu']}",
-                "ville": config["ville"],
-                "date": extraire_date_html(text),
-                "genre": ["metal"],
-                "lieu": config["lieu"],
-                "source": f"html:{source_key}",
-                "source_url": url or config["url"],
-            })
-
-        # Fallback JSON-LD Event schema (utile pour sites modernes)
-        for script in soup.find_all("script", attrs={"type": "application/ld+json"}):
+        # --- PRIORITE 1 : JSON-LD (voie royale) ---
+        scripts = soup.find_all("script", attrs={"type": "application/ld+json"})
+        for script in scripts:
             raw = script.string or script.get_text("", strip=True)
             if not raw:
                 continue
+
             try:
                 payload = json.loads(raw)
-            except Exception:
+            except json.JSONDecodeError:
                 continue
 
             items = payload if isinstance(payload, list) else [payload]
             for item in items:
                 if not isinstance(item, dict):
                     continue
-                if str(item.get("@type", "")).lower() != "event":
-                    continue
 
-                name = str(item.get("name") or "").strip()
-                if not name:
-                    continue
+                type_event = str(item.get("@type", "")).lower()
+                if type_event in ["event", "musicevent", "festivalevent"]:
+                    name = str(item.get("name", "")).strip()
+                    if not name:
+                        continue
 
-                text_blob = json.dumps(item, ensure_ascii=False)
-                hints = [h.lower() for h in config.get("genre_hints", [])]
-                if not detecter_genre_metal(name, text_blob) and not any(h in text_blob.lower() for h in hints):
-                    continue
+                    events.append(
+                        {
+                            "groupe": name,
+                            "ville": config.get("ville", "Inconnue"),
+                            "date_brute": str(item.get("startDate", "")).strip(),
+                            "lieu": config.get("lieu", "Lieu inconnu"),
+                            "source_url": str(item.get("url") or url),
+                            "source_id": config.get("id") or config.get("source_key", "universel"),
+                        }
+                    )
 
-                start_date = str(item.get("startDate") or "").strip()
-                if start_date:
-                    date_value = start_date.replace("Z", "")
-                    if "T" not in date_value:
-                        date_value = date_value + "T20:00:00"
-                else:
-                    date_value = extraire_date_html(text_blob)
+        if len(events) > 0:
+            print(f"✅ [JSON-LD] {len(events)} concerts trouves sur {url}")
+            return events
 
-                source_key = config.get("source_key") or config['lieu'].lower().replace(' ', '-')
-                source_url = str(item.get("url") or config["url"])
+        selectors = [
+            "article",
+            ".event",
+            ".agenda-item",
+            ".post",
+            ".views-row",          
+            ".node--type-event",   
+            ".type-tribe_events",  
+        ]
 
-                events.append({
-                    "groupe": name,
-                    "ville": config["ville"],
-                    "date": date_value,
-                    "genre": ["metal"],
-                    "lieu": config["lieu"],
-                    "source": f"html:{source_key}",
-                    "source_url": source_url,
-                })
-    except Exception:
-        return events
+        candidates = []
+        for selector in selectors:
+            try:
+                candidates.extend(soup.select(selector))
+            except Exception:
+                continue
+
+        # Supprimer les doublons de noeuds
+        candidates = list({id(node): node for node in candidates}.values())
+
+        if not candidates:
+            candidates = soup.find_all(["h2", "h3", "article"])[:50]
+
+        for node in candidates:
+            text_complet = " ".join(node.get_text(" ", strip=True).split())
+            if len(text_complet) < 8:
+                continue
+
+            
+            group_name = "Concert Inconnu"
+            titre_tag = node.find(["h2", "h3", "h4", "strong", "b", "a"])
+            if titre_tag:
+                group_name = titre_tag.get_text(strip=True)
+            else:
+                group_name = text_complet.split("-")[0].strip()[:60]
+
+            a_tag = node.find("a", href=True)
+            lien = a_tag["href"] if a_tag else url
+            if lien and lien.startswith("/"):
+                base = re.match(r"https?://[^/]+", url)
+                lien = base.group(0) + lien if base else url
+
+            events.append(
+                {
+                    "groupe": group_name,
+                    "ville": config.get("ville", "Inconnue"),
+                    "date_brute": text_complet,
+                    "lieu": config.get("lieu", "Lieu inconnu"),
+                    "source_url": lien,
+                    "source_id": config.get("id") or config.get("source_key", "universel_html"),
+                }
+            )
+
+        print(f"⚠️ [HTML] {len(events)} elements candidats trouves sur {url}")
+    except Exception as e:
+        print(f"❌ [ERREUR] Impossible de scraper {url}: {e}")
 
     return events
+
+
+def _as_list(value: Any) -> List[Any]:
+    if isinstance(value, list):
+        return value
+    if value is None:
+        return []
+    return [value]
+
+
+def _is_event_type(raw_type: Any) -> bool:
+    for candidate in _as_list(raw_type):
+        normalized = str(candidate or "").strip().lower()
+        if normalized in {"event", "musicevent"}:
+            return True
+    return False
+
+
+def _extract_jsonld_nodes(payload: Any) -> List[Dict[str, Any]]:
+    """Extrait tous les objets JSON-LD potentiellement exploitables, y compris @graph."""
+    nodes: List[Dict[str, Any]] = []
+
+    def _walk(item: Any) -> None:
+        if isinstance(item, list):
+            for element in item:
+                _walk(element)
+            return
+        if not isinstance(item, dict):
+            return
+        nodes.append(item)
+        graph = item.get("@graph")
+        if isinstance(graph, list):
+            for graph_item in graph:
+                _walk(graph_item)
+
+    _walk(payload)
+    return nodes
+
+
+def _normalize_date_from_jsonld(item: Dict[str, Any]) -> str:
+    """Normalise la date depuis JSON-LD avec fallback robuste."""
+    try:
+        start_date_raw = str(item.get("startDate") or "").strip()
+    except Exception:
+        start_date_raw = ""
+
+    if start_date_raw:
+        date_value = start_date_raw.replace("Z", "")
+        if "T" not in date_value:
+            date_value = f"{date_value}T20:00:00"
+        return date_value
+
+    try:
+        blob = json.dumps(item, ensure_ascii=False)
+    except Exception:
+        blob = ""
+    return extraire_date_html(blob)
+
+
+def _extract_group_from_html_node(node: Any, fallback_text: str) -> str:
+    """Extrait le nom du groupe via balises enfants logiques avant fallback brut."""
+    if hasattr(node, "select"):
+        for child in node.select("h2, h3, h4, strong, a"):
+            child_text = " ".join(child.get_text(" ", strip=True).split())
+            if len(child_text) >= 3:
+                return child_text[:120]
+
+    cleaned_fallback = " ".join((fallback_text or "").split())
+    return cleaned_fallback[:120] if cleaned_fallback else ""
+
+
+def _extract_html_events(config: Dict[str, Any], timeout: int = 12) -> List[Dict[str, Any]]:
+    """Compatibilité interne: adapte extract_universal_events au format historique."""
+    raw_events = extract_universal_events(config, timeout=timeout)
+    source_key = str(config.get("source_key") or config.get("id") or config.get("lieu", "source")).lower().replace(" ", "-")
+
+    events: List[Dict[str, Any]] = []
+    for item in raw_events:
+        date_brute = str(item.get("date_brute") or "").strip()
+        events.append(
+            {
+                "groupe": item.get("groupe") or "Concert Inconnu",
+                "ville": item.get("ville") or config.get("ville", "Inconnue"),
+                "date": extraire_date_html(date_brute) if date_brute else "2026-06-01T20:00:00",
+                "genre": ["metal"],
+                "lieu": item.get("lieu") or config.get("lieu", "Lieu inconnu"),
+                "source": f"html:{source_key}",
+                "source_url": item.get("source_url") or config.get("url", ""),
+                "date_brute": date_brute,
+                "source_id": item.get("source_id") or config.get("id") or source_key,
+            }
+        )
+
+    return events
+
+
+def universel(
+    url: str,
+    source_id: str,
+    ville: str = "France",
+    lieu: str = "Source universelle",
+    genre_hints: Optional[List[str]] = None,
+    selectors: Optional[List[str]] = None,
+    timeout: int = 12,
+) -> List[Dict[str, Any]]:
+  
+    config: Dict[str, Any] = {
+        "url": url,
+        "ville": ville,
+        "lieu": lieu,
+        "source_key": source_id,
+    }
+    if genre_hints:
+        config["genre_hints"] = genre_hints
+    if selectors:
+        config["selectors"] = selectors
+
+    events = extract_universal_events(config, timeout=timeout)
+    normalized_events: List[Dict[str, Any]] = []
+
+    for event in events:
+        date_brute = str(event.get("date_brute") or "").strip()
+        normalized_date = str(event.get("date") or "").strip()
+        if not normalized_date:
+            normalized_date = extraire_date_html(date_brute)
+
+        normalized_events.append(
+            {
+                "groupe": event.get("groupe") or f"Event {lieu}",
+                "ville": event.get("ville") or ville,
+                "date": normalized_date or "2026-06-01T20:00:00",
+                "genre": event.get("genre") or ["metal"],
+                "lieu": event.get("lieu") or lieu,
+                "source": f"universel:{source_id}",
+                "source_id": source_id,
+                "source_url": event.get("source_url") or url,
+            }
+        )
+
+    return normalized_events
 
 def scraper_rss_feeds():
     """Scrape RSS + HTML publics FR-first et renvoie des concerts standardisés."""
