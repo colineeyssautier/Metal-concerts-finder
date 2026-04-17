@@ -4333,3 +4333,19 @@ Traceback (most recent call last):
     return codecs.charmap_encode(input,self.errors,encoding_table)[0]
            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 UnicodeEncodeError: 'charmap' codec can't encode character '\u274c' in position 0: character maps to <undefined>
+WARNING:  WatchFiles detected changes in 'scraper_service.py', 'parsers\parser_wordpress.py', 'scraper_rss.py'. Reloading...
+WARNING:  WatchFiles detected changes in 'launcher_v2.py', 'test_razibus.py', 'main.py', 'parsers\parser_garmonbozia.py', 'models.py', 'scraper_metalorgie.py', 'parsers\parser_france_metal.py', 'database.py', 'launcher.py'. Reloading...
+Process SpawnProcess-74:
+Traceback (most recent call last):
+  File "C:\Python314\Lib\multiprocessing\process.py", line 320, in _bootstrap
+    self.run()
+    ~~~~~~~~^^
+  File "C:\Python314\Lib\multiprocessing\process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\colin\AppData\Roaming\Python\Python314\site-packages\uvicorn\_subprocess.py", line 73, in subprocess_started
+    sys.stdin = os.fdopen(stdin_fileno)  # pragma: full coverage
+                ~~~~~~~~~^^^^^^^^^^^^^^
+  File "<frozen os>", line 1075, in fdopen
+  File "<frozen codecs>", line 312, in __init__
+KeyboardInterrupt
