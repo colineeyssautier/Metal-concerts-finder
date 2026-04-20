@@ -1,6 +1,8 @@
 import feedparser
 import re
 import json
+import os
+import sys
 from datetime import datetime
 import time
 import requests
@@ -8,182 +10,98 @@ import urllib3
 from bs4 import BeautifulSoup
 from typing import Any, Dict, List, Optional
 
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 # Tolérance SSL pour petites infrastructures mal configurées.
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-SALLES_RSS = {
-    # Paris
-    "bataclan": {"url": "https://www.bataclan.fr/feed/", "ville": "Paris", "lieu": "Bataclan", "country_code": "FR"},
-    "zenith_paris": {"url": "https://www.zenith-paris.com/feed/", "ville": "Paris", "lieu": "Zenith Paris", "country_code": "FR"},
-    "elysee_montmartre": {"url": "https://www.elyseemontmartre.com/feed/", "ville": "Paris", "lieu": "Elysee Montmartre", "country_code": "FR"},
-    "trabendo": {"url": "https://www.letrabendo.net/feed/", "ville": "Paris", "lieu": "Le Trabendo", "country_code": "FR"},
-    "cabaret_sauvage": {"url": "https://www.cabaretsauvage.com/feed/", "ville": "Paris", "lieu": "Cabaret Sauvage", "country_code": "FR"},
-    "petit_bain": {"url": "https://www.petitbain.org/feed/", "ville": "Paris", "lieu": "Petit Bain", "country_code": "FR"},
-    "la_cigale": {"url": "https://www.lacigale.fr/feed/", "ville": "Paris", "lieu": "La Cigale", "country_code": "FR"},
-    "olympia": {"url": "https://www.olympiahall.com/feed/", "ville": "Paris", "lieu": "Olympia", "country_code": "FR"},
-
-    # Lyon / Grenoble / region
-    "transbordeur": {"url": "https://www.transbordeur.fr/feed/", "ville": "Lyon", "lieu": "Le Transbordeur", "country_code": "FR"},
-    "ninkasi_gerland": {"url": "https://www.ninkasi.fr/feed/", "ville": "Lyon", "lieu": "Ninkasi Gerland", "country_code": "FR"},
-    "la_rayonne": {"url": "https://www.larayonne.org/feed/", "ville": "Lyon", "lieu": "La Rayonne", "country_code": "FR"},
-    "la_belle_electrique": {"url": "https://www.la-belle-electrique.com/feed/", "ville": "Grenoble", "lieu": "La Belle Electrique", "country_code": "FR"},
-
-    # Lille / Nord
-    "aeronef": {"url": "https://aeronef.fr/feed/", "ville": "Lille", "lieu": "Aeronef", "country_code": "FR"},
-    "splendid_lille": {"url": "https://www.le-splendid.com/feed/", "ville": "Lille", "lieu": "Le Splendid", "country_code": "FR"},
-
-    # Nantes / Rennes
-    "stereolux": {"url": "https://www.stereolux.org/feed/", "ville": "Nantes", "lieu": "Stereolux", "country_code": "FR"},
-    "salles_nantes": {"url": "https://www.pickup-prod.com/feed/", "ville": "Nantes", "lieu": "Pickup", "country_code": "FR"},
-    "antipode": {"url": "https://www.antipode-rennes.fr/feed/", "ville": "Rennes", "lieu": "Antipode", "country_code": "FR"},
-    "ubu_rennes": {"url": "https://www.ubu-rennes.com/feed/", "ville": "Rennes", "lieu": "Ubu", "country_code": "FR"},
-
-    # Bordeaux / Toulouse / Montpellier
-    "rocher_palmer": {"url": "https://lerocherdepalmer.fr/feed/", "ville": "Bordeaux", "lieu": "Rocher de Palmer", "country_code": "FR"},
-    "rock_school_barbey": {"url": "https://www.rockschool-barbey.com/feed/", "ville": "Bordeaux", "lieu": "Rock School Barbey", "country_code": "FR"},
-    "bikini": {"url": "https://www.lebikini.com/feed/", "ville": "Toulouse", "lieu": "Le Bikini", "country_code": "FR"},
-    "metronum": {"url": "https://metronum.toulouse.fr/feed/", "ville": "Toulouse", "lieu": "Le Metronum", "country_code": "FR"},
-    "rockstore": {"url": "https://www.rockstore.fr/feed/", "ville": "Montpellier", "lieu": "Rockstore", "country_code": "FR"},
-
-    # Strasbourg / Marseille / Nice / Toulon
-    "la_laiterie": {"url": "https://artefact.org/feed/", "ville": "Strasbourg", "lieu": "La Laiterie", "country_code": "FR"},
-    "molodoi": {"url": "https://molodoi.org/feed/", "ville": "Strasbourg", "lieu": "Le Molodoi", "country_code": "FR"},
-    "espace_julien": {"url": "https://www.espace-julien.com/feed/", "ville": "Marseille", "lieu": "Espace Julien", "country_code": "FR"},
-    "dock_des_suds": {"url": "https://www.dock-des-suds.org/feed/", "ville": "Marseille", "lieu": "Dock des Suds", "country_code": "FR"},
-    "paloma_nimes": {"url": "https://www.paloma-nimes.fr/feed/", "ville": "Nimes", "lieu": "Paloma", "country_code": "FR"},
-    "cedac_toulon": {"url": "https://www.le-cedac.com/feed/", "ville": "Toulon", "lieu": "Le Cedac", "country_code": "FR"},
-}
-
-PUBLIC_HTML_SOURCES = {
-    "hellfest": {"url": "https://hellfest.fr/lineup/", "ville": "Clisson", "lieu": "Hellfest", "country_code": "FR",
-                 "genre_hints": ["metal", "rock", "hardcore", "death", "black", "doom", "thrash"],
-                 "selectors": [".artist", ".lineup-artist", ".band-name", "h2", "h3", "article"]},
-    "motocultor": {"url": "https://www.motocultor-festival.com/", "ville": "Carhaix", "lieu": "Motocultor", "country_code": "FR"},
-    "kave_fest": {"url": "https://www.kavefest.com/", "ville": "Gisors", "lieu": "Kave Fest", "country_code": "FR"},
-    "plane_r_fest": {"url": "https://plane-r-fest.fr/", "ville": "Montcul", "lieu": "Plane R Fest", "country_code": "FR"},
-    "rnrf": {"url": "https://www.rnrf.fr/", "ville": "Paris", "lieu": "Rock'n'Read", "country_code": "FR"},
-    "furios_fest": {"url": "https://www.furiosfest.fr/", "ville": "Saint-Flour", "lieu": "Furios Fest", "country_code": "FR"},
-    "sylak": {"url": "https://www.sylakopenair.com/", "ville": "Saint-Maurice-de-Gourdans", "lieu": "Sylak Open Air", "country_code": "FR"},
-    "xtreme_fest": {"url": "https://xtremefest.fr/", "ville": "Cap Decouverte", "lieu": "Xtreme Fest", "country_code": "FR"},
-    "la_maroquinerie": {"url": "https://www.lamaroquinerie.fr/agenda", "ville": "Paris", "lieu": "La Maroquinerie", "country_code": "FR"},
-    "le_splendid": {"url": "https://www.le-splendid.com/agenda", "ville": "Lille", "lieu": "Le Splendid", "country_code": "FR"},
-    "machine_moulin_rouge": {"url": "https://www.lamachinedumoulinrouge.com/agenda/", "ville": "Paris", "lieu": "La Machine", "country_code": "FR"},
-    "bretagne_agenda_rock": {"url": "https://www.sortir-en-bretagne.fr/agenda/", "ville": "Rennes", "lieu": "Agenda Bretagne", "country_code": "FR"},
-    "paris_metal_events": {"url": "https://www.paris-move.com/agenda/", "ville": "Paris", "lieu": "Agenda Paris Move", "country_code": "FR"},
-    "lyon_agenda_concert": {"url": "https://www.lyonfrance.com/agenda", "ville": "Lyon", "lieu": "Agenda Lyon", "country_code": "FR"},
-    "bordeaux_rock": {"url": "https://www.bordeauxrock.com/agenda", "ville": "Bordeaux", "lieu": "Agenda Bordeaux Rock", "country_code": "FR"},
-}
-
-# Plateformes demandées pour extension France-first.
-# URLs gardées en mode "public agenda/search" pour scraping léger non-auth.
-PLATFORM_HTML_SOURCES = {
-    "metalorgie": {
-        "url": "https://www.metalorgie.com/agenda",
-        "ville": "France",
-        "lieu": "Metalorgie",
-        "country_code": "FR",
-        "genre_hints": ["metal", "hardcore", "death", "black", "doom", "thrash"],
-        "selectors": ["article", ".event", ".agenda-item", ".item", "li"],
-    },
-    "spirit_of_metal": {
-        "url": "https://www.spirit-of-metal.com/fr/concerts",
-        "ville": "France",
-        "lieu": "Spirit of Metal",
-        "country_code": "FR",
-        "genre_hints": ["metal", "death", "black", "folk", "heavy"],
-        "selectors": ["article", ".event", "tr", ".line", "li"],
-    },
-    "hornsup": {
-        "url": "https://www.hornsup.fr/agenda",
-        "ville": "France",
-        "lieu": "Hornsup",
-        "country_code": "FR",
-        "genre_hints": ["metal", "hardcore", "tour", "concert"],
-        "selectors": ["article", ".post", ".entry", ".event", "li"],
-    },
-    "garmonbozia": {
-        "url": "https://www.garmonbozia-inc.com/",
-        "ville": "France",
-        "lieu": "Garmonbozia Inc",
-        "country_code": "FR",
-        "genre_hints": ["black", "death", "folk", "metal"],
-        "selectors": ["article", ".event", ".concert", ".post", "li"],
-    },
-    "veryshow": {
-        "url": "https://veryshow.fr/",
-        "ville": "France",
-        "lieu": "Veryshow",
-        "country_code": "FR",
-        "genre_hints": ["metal", "gojira", "tour", "concert"],
-        "selectors": ["article", ".event", ".show", ".post", "li"],
-    },
-    "base_productions": {
-        "url": "https://www.base-productions.fr/",
-        "ville": "France",
-        "lieu": "Base Productions",
-        "country_code": "FR",
-        "genre_hints": ["thrash", "heavy", "hard rock", "metal"],
-        "selectors": ["article", ".event", ".post", ".agenda-item", "li"],
-    },
-    "sounds_like_hell": {
-        "url": "https://www.sounds-like-hell.com/",
-        "ville": "Lyon",
-        "lieu": "Sounds Like Hell Productions",
-        "country_code": "FR",
-        "genre_hints": ["lyon", "metal", "hardcore", "death", "black"],
-        "selectors": ["article", ".event", ".post", ".agenda-item", "li"],
-    },
-    "access_live": {
-        "url": "https://www.accesslive.fr/",
-        "ville": "France",
-        "lieu": "Access Live",
-        "country_code": "FR",
-        "genre_hints": ["tour", "club", "metal", "europe"],
-        "selectors": ["article", ".event", ".tour", ".post", "li"],
-    },
-    "weezevent_search": {
-        "url": "https://weezevent.com/?s=metal",
-        "ville": "France",
-        "lieu": "Weezevent",
-        "country_code": "FR",
-        "genre_hints": ["metal", "concert", "festival"],
-        "selectors": ["article", ".event", ".search-result", "li", "a"],
-    },
-    "helloasso_search": {
-        "url": "https://www.helloasso.com/recherche?query=metal",
-        "ville": "France",
-        "lieu": "HelloAsso",
-        "country_code": "FR",
-        "genre_hints": ["metal", "asso", "concert"],
-        "selectors": ["article", ".event", ".search-result", "li", "a"],
-    },
-    "dice_fm": {
-        "url": "https://dice.fm/browse/paris/music",
-        "ville": "Paris",
-        "lieu": "Dice.fm",
-        "country_code": "FR",
-        "genre_hints": ["metal", "modern", "heavy", "core"],
-        "selectors": ["article", ".event", "li", "a"],
-    },
-    "see_tickets": {
-        "url": "https://www.seetickets.com/fr/search?q=metal",
-        "ville": "France",
-        "lieu": "See Tickets",
-        "country_code": "FR",
-        "genre_hints": ["metal", "arena", "tour"],
-        "selectors": ["article", ".event", ".search-result", "li", "a"],
-    },
-    "ticketmaster_fr": {
-        "url": "https://www.ticketmaster.fr/fr/resultat?ipSearch=metal",
-        "ville": "France",
-        "lieu": "Ticketmaster",
-        "country_code": "FR",
-        "genre_hints": ["metal", "tour", "concert"],
-        "selectors": ["article", ".event", ".search-result", "li", "a"],
-    },
-}
-
+SOURCES_FILE = os.path.join(os.path.dirname(__file__), "..", "sources.json")
 TARGET_COUNTRY_CODE = "FR"
+
+
+def _load_sources_catalog() -> List[Dict[str, Any]]:
+    try:
+        with open(SOURCES_FILE, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+        return payload if isinstance(payload, list) else []
+    except FileNotFoundError:
+        print(f"[WARN] Fichier sources introuvable: {SOURCES_FILE}")
+    except json.JSONDecodeError as exc:
+        print(f"[WARN] JSON invalide dans {SOURCES_FILE}: {exc}")
+    except Exception as exc:
+        print(f"[WARN] Impossible de charger {SOURCES_FILE}: {exc}")
+    return []
+
+
+def _source_country_code(source: Dict[str, Any]) -> str:
+    return str(source.get("country_code") or source.get("country") or "").strip().upper()
+
+
+def _infer_source_city(source: Dict[str, Any]) -> str:
+    for field_name in ["ville", "city"]:
+        raw_value = str(source.get(field_name) or "").strip()
+        if raw_value:
+            return raw_value
+
+    name = str(source.get("name") or "").strip()
+    match = re.search(r"\(([^()]+)\)", name)
+    if match:
+        return match.group(1).strip()
+
+    country_code = _source_country_code(source)
+    if country_code == TARGET_COUNTRY_CODE:
+        return "France"
+
+    fallback_country = str(source.get("country") or source.get("country_code") or "France").strip()
+    return fallback_country or "France"
+
+
+def _build_runtime_source_config(source: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    source_id = str(source.get("id") or "").strip()
+    url = str(source.get("url") or "").strip()
+
+    if not source_id or not url:
+        return None
+
+    return {
+        "id": source_id,
+        "url": url,
+        "ville": _infer_source_city(source),
+        "lieu": str(source.get("lieu") or source.get("venue") or source.get("name") or source_id).strip(),
+        "country_code": _source_country_code(source) or TARGET_COUNTRY_CODE,
+        "genre_hints": source.get("genre_hints") if isinstance(source.get("genre_hints"), list) else None,
+        "selectors": source.get("selectors") if isinstance(source.get("selectors"), list) else None,
+        "parser_type": str(source.get("parser_type") or "").strip().lower(),
+    }
+
+
+def _load_scraper_source_groups() -> tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    rss_sources: Dict[str, Dict[str, Any]] = {}
+    universal_sources: Dict[str, Dict[str, Any]] = {}
+
+    for source in _load_sources_catalog():
+        config = _build_runtime_source_config(source)
+        if not config:
+            continue
+        if config.get("country_code") != TARGET_COUNTRY_CODE:
+            continue
+
+        source_id = config["id"]
+        parser_type = config.get("parser_type")
+
+        if parser_type == "rss_feed":
+            rss_sources[source_id] = config
+        elif parser_type in {"universel", "universal", "generic_html", "wix"}:
+            universal_sources[source_id] = config
+
+    return rss_sources, universal_sources
+
 
 def detecter_genre_metal(titre, description=""):
     """Détecte si c'est un concert metal/rock"""
@@ -263,7 +181,6 @@ def extract_universal_events(config: Dict[str, Any], timeout: int = 15) -> List[
 
         soup = BeautifulSoup(response.text, "html.parser")
 
-        # --- PRIORITE 1 : JSON-LD (voie royale) ---
         scripts = soup.find_all("script", attrs={"type": "application/ld+json"})
         for script in scripts:
             raw = script.string or script.get_text("", strip=True)
@@ -503,25 +420,15 @@ def universel(
 def scraper_rss_feeds():
     """Scrape RSS + HTML publics FR-first et renvoie des concerts standardisés."""
     concerts = []
-    salles_fr = {
-        nom_salle: config
-        for nom_salle, config in SALLES_RSS.items()
-        if config.get("country_code") == TARGET_COUNTRY_CODE
-    }
-    html_sources_fr = {
-        key: config
-        for key, config in PUBLIC_HTML_SOURCES.items()
-        if config.get("country_code") == TARGET_COUNTRY_CODE
-    }
-    platform_sources_fr = {
-        key: config
-        for key, config in PLATFORM_HTML_SOURCES.items()
-        if config.get("country_code") == TARGET_COUNTRY_CODE
-    }
+    salles_fr, universal_sources_fr = _load_scraper_source_groups()
+
+    if not salles_fr and not universal_sources_fr:
+        print("[WARN] Aucune source RSS/universelle chargee depuis sources.json")
+        return concerts
     
     print(
-        f"[RSS] Scraping France-only ({len(salles_fr)} RSS) + "
-        f"HTML salles ({len(html_sources_fr)}) + plateformes ({len(platform_sources_fr)})...\n"
+        f"[RSS] Scraping config-driven ({len(salles_fr)} RSS) + "
+        f"{len(universal_sources_fr)} sources universelles...\n"
     )
     
     for nom_salle, config in salles_fr.items():
@@ -586,22 +493,10 @@ def scraper_rss_feeds():
             print(f"    [ERROR] Erreur: {e}")
             continue
 
-    print("\n[HTML] Scraping pages publiques...\n")
-    for key, config in html_sources_fr.items():
+    print("\n[UNIVERSEL] Scraping pages HTML configurees...\n")
+    for key, config in universal_sources_fr.items():
         config = {**config, "source_key": key}
-        print(f"  [HTML] {key} ({config['ville']})...")
-        events = _extract_html_events(config)
-        if events:
-            concerts.extend(events)
-            print(f"    [OK] {len(events)} evenements metal detectes")
-        else:
-            print("    [INFO] Aucun evenement exploitable")
-        time.sleep(0.8)
-
-    print("\n[PLATFORMS] Scraping plateformes metal/ticketing...\n")
-    for key, config in platform_sources_fr.items():
-        config = {**config, "source_key": key}
-        print(f"  [PLATFORM] {key} ({config['lieu']})...")
+        print(f"  [UNIVERSEL] {key} ({config['lieu']})...")
         events = _extract_html_events(config)
         if events:
             concerts.extend(events)
@@ -610,5 +505,16 @@ def scraper_rss_feeds():
             print("    [INFO] Aucun evenement exploitable")
         time.sleep(0.8)
     
-    print(f"\n[TOTAL] {len(concerts)} concerts trouves via RSS+HTML+PLATFORMS\n")
+    print(f"\n[TOTAL] {len(concerts)} concerts trouves via RSS+UNIVERSEL\n")
     return concerts
+
+
+if __name__ == "__main__":
+    print("[RUN] Lancement manuel du scraper RSS/HTML universel...")
+    results = scraper_rss_feeds()
+    print(f"[DONE] {len(results)} concerts recuperes")
+    for row in results[:5]:
+        group = row.get("groupe") or row.get("name") or "Unknown"
+        city = row.get("ville") or row.get("city") or "Unknown"
+        date = row.get("date") or row.get("date_brute") or "Unknown"
+        print(f"  - {group} | {city} | {date}")

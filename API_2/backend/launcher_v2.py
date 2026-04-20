@@ -10,7 +10,6 @@ Utilisation:
 
 import sys
 import argparse
-import asyncio
 from scraper_service import scraper_service
 
 def main():
@@ -51,7 +50,7 @@ def main():
         if args.cycle:
             # Mode cycle unique
             print("🎯 Mode: Cycle unique\n")
-            stats = asyncio.run(scraper_service.run_scraping_cycle())
+            stats = scraper_service.run_scraping_cycle()
             print(f"\n✅ Cycle terminé!")
             print(f"   Concerts trouvés: {stats.get('total_concerts_found', 0)}")
             print(f"   Concerts insérés: {stats.get('total_concerts_inserted', 0)}")
@@ -66,7 +65,7 @@ def main():
                 try:
                     cycle_count += 1
                     print(f"\n🔁 Cycle de scraping #{cycle_count}")
-                    stats = asyncio.run(scraper_service.run_scraping_cycle())
+                    stats = scraper_service.run_scraping_cycle()
                     
                     if args.interval > 0:
                         print(f"\n⏳ Prochain scraping dans {args.interval}h...")
@@ -83,7 +82,7 @@ def main():
         else:
             # Par défaut, lancer un cycle
             print("🎯 Mode par défaut: Cycle unique\n")
-            stats = asyncio.run(scraper_service.run_scraping_cycle())
+            stats = scraper_service.run_scraping_cycle()
             print(f"\n✅ Cycle terminé!")
             print(f"   Concerts trouvés: {stats.get('total_concerts_found', 0)}")
             print(f"   Concerts insérés: {stats.get('total_concerts_inserted', 0)}")

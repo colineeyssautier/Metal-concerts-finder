@@ -3,7 +3,7 @@ from bs4 import BeautifulSoup
 import time
 import random
 
-def scrape_razibus_page(url):
+def scrape_razibus_page(url, source_id="razibus"):
     print(f"[*] Scraping de : {url}")
     
     headers = {
@@ -44,7 +44,7 @@ def scrape_razibus_page(url):
         # 4. Standardisation de la sortie 
         if date_iso: 
             concerts_data.append({
-                "source_id": "razibus",
+                "source_id": source_id,
                 "name": name,
                 "date": date_iso, # Format parfait pour SQLite: 2026-04-10
                 "city": city,
@@ -58,7 +58,7 @@ if __name__ == "__main__":
     target_url = "https://razibus.net/evenements-a-venir.php"
     
     # Exécution du scraper
-    data = scrape_razibus_page(target_url)
+    data = scrape_razibus_page(target_url, source_id="razibus")
     
     for concert in data:
         print(f"-> {concert['date']} | {concert['city']} | {concert['name']}")

@@ -37,11 +37,16 @@ load_dotenv()
 # Variable globale pour le scheduler
 scraping_task = None
 startup_scraping_task = None
+last_metal_concerts_auto_run: Optional[datetime] = None
+
+METAL_CONCERTS_SOURCE_ID = "metal-concerts-fr"
+METAL_CONCERTS_INTERVAL_DAYS = 4
 
 
-async def run_scraper_service_in_background():
+async def run_scraper_service_in_background(skip_source_ids: Optional[List[str]] = None):
     """Exécute un cycle de scraping via le service (non-bloquant)."""
-    await asyncio.to_thread(asyncio.run, scraper_service.run_scraping_cycle())
+    skip_set = set(skip_source_ids or [])
+    await asyncio.to_thread(scraper_service.run_scraping_cycle, skip_source_ids=skip_set)
 
 
 def launch_background_task(coro: asyncio.Future):
@@ -63,11 +68,37 @@ def launch_background_task(coro: asyncio.Future):
 
 async def scraping_automatique():
     """Tâche en arrière-plan qui lance le scraping configuration-driven toutes les 24h"""
+    global last_metal_concerts_auto_run
+
     while True:
         try:
+            now = datetime.now()
+            skip_source_ids: List[str] = []
+
+            if last_metal_concerts_auto_run is None:
+                print(
+                    f"🔁 [AUTO-SCRAPING] {METAL_CONCERTS_SOURCE_ID} sera exécutée sur ce cycle (premier cycle)."
+                )
+                last_metal_concerts_auto_run = now
+            else:
+                elapsed_days = (now - last_metal_concerts_auto_run).days
+                if elapsed_days < METAL_CONCERTS_INTERVAL_DAYS:
+                    remaining_days = METAL_CONCERTS_INTERVAL_DAYS - elapsed_days
+                    skip_source_ids.append(METAL_CONCERTS_SOURCE_ID)
+                    print(
+                        f"⏭️  [AUTO-SCRAPING] Source {METAL_CONCERTS_SOURCE_ID} ignorée pour ce cycle "
+                        f"(prochain passage auto dans {remaining_days} jour(s))."
+                    )
+                else:
+                    print(
+                        f"🔁 [AUTO-SCRAPING] Source {METAL_CONCERTS_SOURCE_ID} exécutée "
+                        f"(intervalle {METAL_CONCERTS_INTERVAL_DAYS} jours atteint)."
+                    )
+                    last_metal_concerts_auto_run = now
+
             print(f"\n🔄 [AUTO-SCRAPING] Lancement du scraping des sources configurées...")
             # Exécuter dans le threadpool asyncio pour éviter les threads daemon orphelins
-            await run_scraper_service_in_background()
+            await run_scraper_service_in_background(skip_source_ids=skip_source_ids)
             print("✅ [AUTO-SCRAPING] Scraping terminé\n")
         except Exception as e:
             print(f"❌ [AUTO-SCRAPING] Erreur: {e}")
@@ -386,7 +417,7 @@ def get_upcoming_concerts(
         .all()
 
 @app.post("/api/scraping/start")
-def start_scraping(
+async def start_scraping(
     background_tasks: BackgroundTasks,
     x_api_key: Optional[str] = Header(None)
 ):
@@ -394,7 +425,7 @@ def start_scraping(
     check_api_key(x_api_key)
     
     # Lancer le scraping des sources en tâche d'arrière-plan
-    background_tasks.add_task(asyncio.run, scraper_service.run_scraping_cycle())
+    background_tasks.add_task(scraper_service.run_scraping_cycle)
     
     return {
         "status": "started",

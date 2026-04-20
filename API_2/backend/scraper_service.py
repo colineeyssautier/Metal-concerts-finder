@@ -15,15 +15,23 @@ Architecture :
 import json
 import os
 import re
+import sys
 from datetime import datetime
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Set
 from sqlalchemy.orm import Session
+
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 # Import de la layer de base de données
 from database import SessionLocal
 import models
 
-# Imports des parsers existants
 from scraper_razibus import scrape_razibus_page
 from scraper_metalorgie import scrape_metalorgie_page
 from scraper_lylo import scrape_lylo_pages
@@ -31,8 +39,9 @@ from scraper_setlistfm import scraper_setlistfm_par_ville
 from parsers.parser_france_metal import scrape_france_metal
 from parsers.parser_wordpress import scrape_wordpress_events
 from parsers.parser_digitick import scrape_digitick_widget
+from parsers.parser_metal_concerts import scrape_concerts_metal
 from scraper_rss import universel as scrape_universel
-# from scraper_setlistfm import (garder compatibilité)
+from parsers.parser_hellfest import scrape_hellfest
 
 SOURCES_FILE = os.path.join(os.path.dirname(__file__), "..", "sources.json")
 
@@ -48,7 +57,6 @@ class ScraperService:
     """
 
     def __init__(self, sources_file: str = SOURCES_FILE):
-        """Initialise le service avec le chemin du fichier sources.json"""
         self.sources_file = sources_file
         self.sources = self._load_sources()
         self.stats = {
@@ -59,10 +67,7 @@ class ScraperService:
         }
 
     def _load_sources(self) -> List[Dict]:
-        """
-        Charge la liste des sources depuis sources.json
-        Retourne une liste vide si le fichier n'existe pas.
-        """
+        
         if not os.path.exists(self.sources_file):
             print(f"⚠️  {self.sources_file} non trouvé!")
             return []
@@ -85,7 +90,6 @@ class ScraperService:
         return sorted(active, key=lambda x: x.get("priority", 0), reverse=True)
 
     def _normalize_concert(self, concert: Dict, source: Dict) -> Optional[Dict]:
-        """Convertit les sorties hétérogènes des parsers vers le format canonique ai_agent."""
         source_id = source.get("id", "unknown")
 
         group_name = (
@@ -165,12 +169,16 @@ class ScraperService:
 
         return "France"
 
-    async def run_scraping_cycle(self) -> Dict:
-        """
-        Lance un cycle complet de scraping sur toutes les sources actives.
-        Retourne un dictionnaire avec les statistiques du cycle.
-        """
+    def run_scraping_cycle(self, skip_source_ids: Optional[Set[str]] = None) -> Dict:
+        
         active_sources = self.get_active_sources()
+        if skip_source_ids:
+            active_sources = [
+                src
+                for src in active_sources
+                if str(src.get("id") or "").strip() not in skip_source_ids
+            ]
+            print(f"⏭️  Sources exclues pour ce cycle: {sorted(skip_source_ids)}")
 
         if not active_sources:
             print("⚠️  Aucune source active dans sources.json!")
@@ -181,7 +189,8 @@ class ScraperService:
         print(f"{'='*70}")
         print(f"📡 {len(active_sources)} source(s) active(s) à scraper\n")
 
-        all_concerts = []
+        cycle_concerts_found = 0
+        cycle_concerts_inserted = 0
 
         # Boucle sur chaque source
         for source in active_sources:
@@ -198,7 +207,15 @@ class ScraperService:
 
                 if concerts:
                     print(f"   ✅ {len(concerts)} concerts trouvés")
-                    all_concerts.extend(concerts)
+                    cycle_concerts_found += len(concerts)
+                    try:
+                        inserted_count = self._insert_concerts(concerts)
+                        cycle_concerts_inserted += inserted_count
+                        print(f"   💾 {inserted_count} concerts sauvegardés")
+                    except Exception as db_error:
+                        error_msg = f"❌ {source_name} (insertion DB): {str(db_error)}"
+                        print(f"   {error_msg}")
+                        self.stats["errors"].append(error_msg)
                     self.stats["sources_processed"] += 1
                 else:
                     print(f"   ℹ️  Aucun concert trouvé")
@@ -211,11 +228,8 @@ class ScraperService:
 
             print()
 
-        # Insérer tous les concerts dans la BD
-        self.stats["total_concerts_found"] = len(all_concerts)
-        if all_concerts:
-            inserted_count = self._insert_concerts(all_concerts)
-            self.stats["total_concerts_inserted"] = inserted_count
+        self.stats["total_concerts_found"] = cycle_concerts_found
+        self.stats["total_concerts_inserted"] = cycle_concerts_inserted
 
         # Afficher résumé
         print(f"{'='*70}")
@@ -258,6 +272,12 @@ class ScraperService:
         if parser_type == "france_metal":
             return self._scrape_france_metal(url)
 
+        if parser_type in ["metal_concerts", "concerts_metal", "concerts-metal"]:
+            return self._scrape_metal_concerts(source)
+
+        if parser_type == "hellfest":
+            return self._scrape_hellfest(source)
+
         # Router vers le bon parser
         if parser_type == "metalorgie_news":
             return self._scrape_metalorgie(url)
@@ -298,23 +318,18 @@ class ScraperService:
             return []
 
     def _scrape_razibus(self, url: str, source_id: str) -> List[Dict]:
-        """
-        Wrapper pour le parser Razibus.
-        URL example: https://razibus.net/agenda.php
-        """
+        
         try:
-            concerts = scrape_razibus_page(url)
-            # Enrichir avec source_id si absent
+            concerts = scrape_razibus_page(url, source_id=source_id)
+            # Forcer le source_id configuré pour garder la traçabilité sources.json
             for c in concerts:
-                if "source_id" not in c or not c["source_id"]:
-                    c["source_id"] = source_id
+                c["source_id"] = source_id
             return concerts
         except Exception as e:
             print(f"      [ERROR] Razibus parser failed: {e}")
             raise
 
     def _scrape_metalorgie(self, url: str) -> List[Dict]:
-        """Wrapper pour Metalorgie via les news concerts présentes sur la home."""
         try:
             return scrape_metalorgie_page(url)
         except Exception as e:
@@ -327,6 +342,47 @@ class ScraperService:
             return scrape_france_metal(url)
         except Exception as e:
             print(f"      [ERROR] France Metal parser failed: {e}")
+            raise
+
+    def _scrape_hellfest(self, source: Dict) -> List[Dict]:
+        """Wrapper pour le parser Hellfest JSON officiel."""
+        url = str(source.get("url") or "").strip()
+        source_id = str(source.get("id") or "hellfest")
+        source_name = str(source.get("name") or "Hellfest")
+
+        if not url:
+            print("      [WARN] URL manquante pour parser hellfest")
+            return []
+
+        try:
+            concerts = scrape_hellfest(url, source_id=source_id, source_name=source_name)
+            for c in concerts:
+                c["source_id"] = source_id
+                c["source"] = source_id
+                c.setdefault("source_url", url)
+            return concerts
+        except Exception as e:
+            print(f"      [ERROR] Hellfest parser failed: {e}")
+            raise
+
+    def _scrape_metal_concerts(self, source: Dict) -> List[Dict]:
+        """Wrapper pour le parser dédié concerts-metal.com."""
+        url = str(source.get("url") or "").strip()
+        source_id = str(source.get("id") or "metal-concerts-fr")
+
+        if not url:
+            print("      [WARN] URL manquante pour parser metal_concerts")
+            return []
+
+        try:
+            concerts = scrape_concerts_metal(base_url=url, source_id=source_id)
+            for c in concerts:
+                c["source_id"] = source_id
+                c["source"] = source_id
+                c.setdefault("source_url", url)
+            return concerts
+        except Exception as e:
+            print(f"      [ERROR] Metal Concerts parser failed: {e}")
             raise
 
     def _scrape_wordpress(self, url: str, source_id: str) -> List[Dict]:
@@ -367,20 +423,12 @@ class ScraperService:
         )
 
     def _scrape_setlistfm(self, url: str, source_id: str) -> List[Dict]:
-        """
-        Placeholder pour parser Setlist.fm.
-        TODO : Intégrer avec scraper_setlistfm.py existant
-        """
+        
         print(f"      ⚠️  Parser Setlist.fm pas yet implémenté")
         return []
 
     def _insert_concerts(self, concerts: List[Dict]) -> int:
-        """
-        Insère une liste de concerts dans la base de données.
-        Retourne le nombre de concerts insérés (peuvent être dédupliqués).
-
-        Note: Laisse la déduplication à ai_agent.py
-        """
+        
         db = SessionLocal()
         inserted_count = 0
 
@@ -403,7 +451,6 @@ class ScraperService:
             # Si ai_agent non disponible, fallback à insertion simple
             print("      ⚠️  ai_agent non disponible, insertion simple")
             try:
-                # Fallback simple : juste insérer sans déduplication
                 for concert_data in concerts:
                     # Conversion minimale
                     db_concert = models.ConcertDB(
@@ -430,16 +477,14 @@ class ScraperService:
         return inserted_count
 
 
-# Point d'entrée pour être utilisé par main.py
 scraper_service = ScraperService()
 
 
-async def scrape_all_active_sources() -> Dict:
+def scrape_all_active_sources() -> Dict:
     """
-    Fonction async wrapper pour lancer une cycle de scraping.
-    À appeler depuis la boucle principale (main.py lifespan).
+    Wrapper synchrone pour lancer un cycle de scraping.
     """
-    return await scraper_service.run_scraping_cycle()
+    return scraper_service.run_scraping_cycle()
 
 
 if __name__ == "__main__":
@@ -457,4 +502,4 @@ if __name__ == "__main__":
         print(f"  • {src['name']} ({src['parser_type']})")
 
     print("\n💡 Pour lancer le scraping, appelez:")
-    print("   service.run_scraping_cycle() ou asyncio.run(scrape_all_active_sources())")
+    print("   service.run_scraping_cycle() ou scrape_all_active_sources()")

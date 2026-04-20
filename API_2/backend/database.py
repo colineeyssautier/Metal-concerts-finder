@@ -1,32 +1,25 @@
 import os
+from pathlib import Path
 from sqlalchemy import create_engine, inspect, text, event
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
-# 1. GESTION DU CHEMIN (CRITIQUE POUR FLY.IO)
-# On vérifie si le dossier du volume existe (créé par Fly.io via le fly.toml)
 if os.path.exists("/app/data"):
-    # Chemin absolu vers le volume persistant
     DB_PATH = "/app/data/concerts.db"
 else:
-    # Chemin local pour tes tests sur Windows
-    DB_PATH = "./concerts.db"
+    BACKEND_DIR = Path(__file__).resolve().parent
+    DB_PATH = str((BACKEND_DIR / "concerts.db").resolve())
 
 SQLALCHEMY_DATABASE_URL = f"sqlite:///{DB_PATH}"
 
-# 2. MOTEUR DE BASE DE DONNÉES SÉCURISÉ
-# On ajoute 'timeout=30' pour éviter l'erreur "Database is locked" pendant le scraping
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, 
     connect_args={
         "check_same_thread": False,
-        "timeout": 30  # Très important : attend 30s si le scraper écrit
+        "timeout": 30  
     }
 )
 
-# 3. OPTIMISATION PERFORMANCE (MODE WAL)
-# On force SQLite en mode WAL (Write-Ahead Logging)
-# Cela permet de LIRE (utilisateurs) pendant qu'on ÉCRIT (scraper) sans bloquer
 @event.listens_for(engine, "connect")
 def set_sqlite_pragma(dbapi_connection, connection_record):
     cursor = dbapi_connection.cursor()
@@ -43,7 +36,6 @@ Base = declarative_base()
 
 
 def ensure_database_schema():
-    """Crée les tables manquantes et applique les migrations SQLite légères."""
     Base.metadata.create_all(bind=engine)
 
     inspector = inspect(engine)
