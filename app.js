@@ -242,7 +242,6 @@ function getCurrentPositionWithTimeout(timeoutMs = 4000) {
     });
 }
 
-// --- FONCTION POUR CHARGER LES CONCERTS À VENIR ---
 async function loadUpcomingConcerts() {
     try {
         // Récupérer les 9 prochains concerts (triés par date)

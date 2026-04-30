@@ -13,6 +13,7 @@ Architecture :
 """
 
 import json
+import logging
 import os
 import re
 import sys
@@ -44,6 +45,7 @@ from scraper_rss import universel as scrape_universel
 from parsers.parser_hellfest import scrape_hellfest
 
 SOURCES_FILE = os.path.join(os.path.dirname(__file__), "..", "sources.json")
+logger = logging.getLogger(__name__)
 
 
 class ScraperService:
@@ -67,22 +69,41 @@ class ScraperService:
         }
 
     def _load_sources(self) -> List[Dict]:
-        
-        if not os.path.exists(self.sources_file):
-            print(f"⚠️  {self.sources_file} non trouvé!")
-            return []
-
         try:
-            with open(self.sources_file, "r", encoding="utf-8") as f:
+            with open(self.sources_file, "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
+
+            if not isinstance(data, list):
+                raise ValueError(
+                    f"Format invalide pour {self.sources_file}: racine JSON attendue de type list, reçu {type(data).__name__}."
+                )
+
                 print(f"📄 {len(data)} sources chargées depuis {os.path.basename(self.sources_file)}")
                 return data
+
+        except FileNotFoundError:
+            logger.critical(
+                "Erreur critique: impossible de lire sources.json (fichier introuvable: %s)",
+                self.sources_file,
+                exc_info=True,
+            )
+            raise
         except json.JSONDecodeError as e:
-            print(f"❌ Erreur JSON dans {self.sources_file}: {e}")
-            return []
-        except Exception as e:
-            print(f"❌ Erreur lecture {self.sources_file}: {e}")
-            return []
+            logger.critical(
+                "Erreur critique: impossible de parser sources.json (%s): %s",
+                self.sources_file,
+                e,
+                exc_info=True,
+            )
+            raise
+        except ValueError as e:
+            logger.critical(
+                "Erreur critique: contenu invalide dans sources.json (%s): %s",
+                self.sources_file,
+                e,
+                exc_info=True,
+            )
+            raise
 
     def get_active_sources(self) -> List[Dict]:
         """Retourne only les sources avec is_active = true"""
@@ -202,14 +223,15 @@ class ScraperService:
 
             try:
                 # Appel du parser approprié
-                concerts = self._scrape_source(source)
-                concerts = self._normalize_concerts(concerts, source)
+                raw_concerts = self._scrape_source(source)
+                raw_found = len(raw_concerts)
+                concerts = self._normalize_concerts(raw_concerts, source)
 
                 if concerts:
                     print(f"   ✅ {len(concerts)} concerts trouvés")
-                    cycle_concerts_found += len(concerts)
+                    cycle_concerts_found += raw_found
                     try:
-                        inserted_count = self._insert_concerts(concerts)
+                        inserted_count = self._insert_concerts(concerts, source=source, raw_found=raw_found)
                         cycle_concerts_inserted += inserted_count
                         print(f"   💾 {inserted_count} concerts sauvegardés")
                     except Exception as db_error:
@@ -218,6 +240,7 @@ class ScraperService:
                         self.stats["errors"].append(error_msg)
                     self.stats["sources_processed"] += 1
                 else:
+                    cycle_concerts_found += raw_found
                     print(f"   ℹ️  Aucun concert trouvé")
                     self.stats["sources_processed"] += 1
 
@@ -427,13 +450,15 @@ class ScraperService:
         print(f"      ⚠️  Parser Setlist.fm pas yet implémenté")
         return []
 
-    def _insert_concerts(self, concerts: List[Dict]) -> int:
+    def _insert_concerts(self, concerts: List[Dict], source: Optional[Dict] = None, raw_found: Optional[int] = None) -> int:
         
         db = SessionLocal()
         inserted_count = 0
 
         try:
             from ai_agent import insert_future_concerts
+            source_name = str(source.get("name") or source.get("id") or "Unknown Source") if source else "Unknown Source"
+            source_id = str(source.get("id") or "unknown") if source else "unknown"
 
             # Utiliser la fonction d'insertion existante qui gère
             # la déduplication et enrichissement
@@ -441,6 +466,9 @@ class ScraperService:
                 concerts,
                 metrics_extra={
                     "mode": "scraper_service_cycle",
+                    "source_name": source_name,
+                    "source_id": source_id,
+                    "raw_found": raw_found if raw_found is not None else len(concerts),
                     "sources_count": 1,  # À améliorer si besoin
                 },
                 persist_metrics=True,

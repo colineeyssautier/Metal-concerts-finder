@@ -10,3 +10,6 @@ python-dotenv
 python-dateutil
 a2wsgi
 feedparser
+seleniumbase
+curl_cffi
+urllib3

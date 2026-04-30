@@ -10,7 +10,6 @@ from sqlalchemy.exc import IntegrityError
 
 # Import scrapers
 from scraper_setlistfm import detecter_genre_metal, scraper_setlistfm_par_zone_geographique, scraper_setlistfm_avance
-from scraping_metrics import save_scraping_metrics
 from metrics import (
     log_concert_inserted,
     log_concert_rejected,
@@ -20,6 +19,7 @@ from metrics import (
 from geo_constants import is_in_france_bounds
 from database import SessionLocal, ensure_database_schema
 import models
+from scraping_diagnostic import ScrapingDiagnostic
 
 # --- CONFIGURATION ---
 API_URL = "http://127.0.0.1:8000/api/data/update"
@@ -72,6 +72,30 @@ def parse_concert_datetime(date_value):
         return dt.replace(hour=20, minute=0, second=0)
     except (TypeError, ValueError):
         return None
+
+
+def _normalize_genre_values(raw_value):
+    if isinstance(raw_value, list):
+        return [str(item).strip() for item in raw_value if str(item).strip()]
+    if raw_value is None:
+        return []
+    normalized = str(raw_value).strip()
+    return [normalized] if normalized else []
+
+
+def _resolve_metal_genres(item):
+    group_name = str(item.get("groupe") or item.get("groupe_nom") or "").strip()
+    genre_values = _normalize_genre_values(item.get("genre") or item.get("subgenre"))
+    haystack = " ".join([group_name] + genre_values).lower().strip()
+
+    detected = detecter_genre_metal(group_name or haystack, haystack)
+    if detected:
+        return detected, True, f"Matched metal filter with: {', '.join(detected)}"
+
+    if genre_values:
+        return genre_values, False, f"Genre payload did not match metal filter: {', '.join(genre_values)}"
+
+    return [], False, "Artist name and genre payload did not match the metal keyword filter"
 
 def get_coordinates(ville):
     """Transforme un nom de ville en latitude/longitude [cite: 107]"""
@@ -190,7 +214,7 @@ def resolve_collection_coordinates(ville, source, latitude=None, longitude=None)
 
     return lat, lon
 
-def inserer_directement_en_base(concert_data, source="unknown"):
+def inserer_directement_en_base(concert_data, source="unknown", diagnostic=None, raw_item=None):
     """Insère directement dans la base SQLite sans passer par l'API"""
     db = None
     try:
@@ -205,13 +229,19 @@ def inserer_directement_en_base(concert_data, source="unknown"):
         ).first()
         
         if existing:
-            print(f"[SKIP] {concert_data['groupe_nom']} in {concert_data['lieu_ville']} already exists")
+            duplicate_reason = (
+                f"Concert already exists in DB for {concert_data['lieu_ville']} "
+                f"on {concert_data['date_concert']}"
+            )
+            if diagnostic is not None:
+                diagnostic.record_duplicate(raw_item or concert_data, duplicate_reason)
             log_concert_rejected(
                 source=source,
                 rejection_code="duplicate_concert",
                 concert_group=concert_data['groupe_nom'],
                 concert_city=concert_data['lieu_ville'],
                 concert_date=str(concert_data['date_concert']),
+                details=duplicate_reason,
             )
             return False
         
@@ -235,6 +265,8 @@ def inserer_directement_en_base(concert_data, source="unknown"):
             latitude=concert_data['lieu_lat'],
             longitude=concert_data['lieu_lon'],
         )
+        if diagnostic is not None:
+            diagnostic.record_inserted()
         
         return True
     except Exception as e:
@@ -562,6 +594,19 @@ def insert_future_concerts(concerts_bruts, metrics_extra=None, persist_metrics=T
     error_samples = []
     inserted_cities = set()
     source_counter = Counter(item.get("source", "unknown") for item in concerts_bruts)
+    diagnostic_source_name = "Multi-source batch"
+    raw_found = len(concerts_bruts)
+
+    if metrics_extra:
+        diagnostic_source_name = (
+            metrics_extra.get("source_name")
+            or metrics_extra.get("diagnostic_source_name")
+            or diagnostic_source_name
+        )
+        if metrics_extra.get("raw_found") is not None:
+            raw_found = int(metrics_extra.get("raw_found") or 0)
+
+    diagnostic = ScrapingDiagnostic(source_name=diagnostic_source_name, raw_found=raw_found)
 
     for item in concerts_bruts:
         source = item.get("source", "unknown")
@@ -571,58 +616,87 @@ def insert_future_concerts(concerts_bruts, metrics_extra=None, persist_metrics=T
         
         print(f"Processing: {concert_group} in {concert_city}...")
 
-        lat = item.get("lieu_lat")
-        lon = item.get("lieu_lon")
-        if lat is None or lon is None:
-            lat, lon = get_coordinates(concert_city)
-
-        if lat is None or lon is None:
-            print(f"[SKIP] No coordinates found for {concert_city}")
-            log_concert_rejected(
-                source=source,
-                rejection_code="no_coordinates",
-                concert_group=concert_group,
-                concert_city=concert_city,
-                concert_date=concert_date,
-            )
-            skipped_count += 1
-            continue
-
-        if not is_in_france_bounds(lat, lon):
-            print(f"[SKIP] Outside France bounds for {concert_city} ({lat:.3f}, {lon:.3f})")
-            log_concert_rejected(
-                source=source,
-                rejection_code="outside_france_bounds",
-                concert_group=concert_group,
-                concert_city=concert_city,
-                concert_date=concert_date,
-                latitude=lat,
-                longitude=lon,
-            )
-            skipped_count += 1
-            continue
-
-        date_obj = parse_concert_datetime(item.get("date"))
+        date_obj = parse_concert_datetime(concert_date)
         if not date_obj:
-            print(f"[SKIP] Invalid date for {concert_group}")
+            reason = f"Unreadable or missing date value: {concert_date!r}"
+            diagnostic.record_rejected_date(item, reason)
             log_concert_rejected(
                 source=source,
                 rejection_code="invalid_date",
                 concert_group=concert_group,
                 concert_city=concert_city,
                 concert_date=concert_date,
+                details=reason,
             )
             skipped_count += 1
             continue
 
         if date_obj < datetime.now():
-            print(f"[SKIP] Past concert for {concert_group} ({date_obj.isoformat()})")
+            reason = f"Past concert date: {date_obj.isoformat()}"
+            diagnostic.record_rejected_date(item, reason)
             log_concert_rejected(
                 source=source,
                 rejection_code="date_in_past",
                 concert_group=concert_group,
                 concert_city=concert_city,
                 concert_date=str(date_obj),
+                details=reason,
+            )
+            skipped_count += 1
+            continue
+
+        lat = item.get("lieu_lat")
+        lon = item.get("lieu_lon")
+        if lat is not None and lon is not None:
+            try:
+                lat = float(lat)
+                lon = float(lon)
+            except (TypeError, ValueError):
+                lat = None
+                lon = None
+        if lat is None or lon is None:
+            lat, lon = get_coordinates(concert_city)
+
+        if lat is None or lon is None:
+            reason = f"Geocoding failed for city: {concert_city}"
+            diagnostic.record_rejected_geo(item, reason)
+            log_concert_rejected(
+                source=source,
+                rejection_code="no_coordinates",
+                concert_group=concert_group,
+                concert_city=concert_city,
+                concert_date=concert_date,
+                details=reason,
+            )
+            skipped_count += 1
+            continue
+
+        if not is_in_france_bounds(lat, lon):
+            reason = f"Coordinates outside France bounds: ({lat:.3f}, {lon:.3f})"
+            diagnostic.record_rejected_geo(item, reason)
+            log_concert_rejected(
+                source=source,
+                rejection_code="outside_france_bounds",
+                concert_group=concert_group,
+                concert_city=concert_city,
+                concert_date=concert_date,
+                details=reason,
+                latitude=lat,
+                longitude=lon,
+            )
+            skipped_count += 1
+            continue
+
+        resolved_genres, genre_is_metal, genre_reason = _resolve_metal_genres(item)
+        if not genre_is_metal:
+            diagnostic.record_rejected_genre(item, genre_reason)
+            log_concert_rejected(
+                source=source,
+                rejection_code="no_metal_genre",
+                concert_group=concert_group,
+                concert_city=concert_city,
+                concert_date=str(date_obj),
+                details=genre_reason,
                 latitude=lat,
                 longitude=lon,
             )
@@ -631,7 +705,7 @@ def insert_future_concerts(concerts_bruts, metrics_extra=None, persist_metrics=T
 
         donnees_propres = {
             "groupe_nom": concert_group,
-            "subgenre": item["genre"],
+            "subgenre": resolved_genres or _normalize_genre_values(item.get("genre")) or ["metal"],
             "date_concert": date_obj,
             "lieu_ville": concert_city,
             "lieu_lat": lat,
@@ -641,7 +715,12 @@ def insert_future_concerts(concerts_bruts, metrics_extra=None, persist_metrics=T
         }
 
         try:
-            result = inserer_directement_en_base(donnees_propres, source=source)
+            result = inserer_directement_en_base(
+                donnees_propres,
+                source=source,
+                diagnostic=diagnostic,
+                raw_item=item,
+            )
             if result:
                 inserted_count += 1
                 inserted_cities.add(concert_city)
@@ -670,24 +749,27 @@ def insert_future_concerts(concerts_bruts, metrics_extra=None, persist_metrics=T
     if error_count:
         print(f"  - Errors: {error_count} unexpected failures")
     print(f"[DATABASE] Total concerts available for search\n")
+    audit_report = diagnostic.render_audit()
+    print(audit_report)
 
+    diagnostic_payload = diagnostic.to_dict()
     metrics = {
         "last_run": datetime.now().isoformat(),
-        "raw_concerts": len(concerts_bruts),
+        "raw_concerts": raw_found,
         "inserted": inserted_count,
         "skipped": skipped_count,
         "errors": error_count,
         "unique_cities_inserted": len(inserted_cities),
         "sources": dict(source_counter),
-        "status": "partial_failure" if error_count else "ok"
+        "status": "partial_failure" if error_count else "ok",
+        "diagnostic": diagnostic_payload,
+        "diagnostic_report": audit_report,
+        "rejection_samples": diagnostic_payload["rejection_samples"],
     }
     if error_samples:
         metrics["error_samples"] = error_samples
     if metrics_extra:
         metrics.update(metrics_extra)
-
-    if persist_metrics:
-        save_scraping_metrics(metrics)
 
     if error_count and raise_on_error:
         raise RuntimeError(f"{error_count} unexpected insert errors occurred; inspect logs and metrics for details.")
@@ -703,15 +785,6 @@ def lancer_recherche(auto_mode=False):
     if not concerts_bruts:
         print("[ERROR] All sources failed\n")
         print("\n[INFO] Database will remain empty. Try again later.")
-        save_scraping_metrics({
-            "last_run": datetime.now().isoformat(),
-            "raw_concerts": 0,
-            "inserted": 0,
-            "skipped": 0,
-            "errors": 1,
-            "sources": {},
-            "status": "failed"
-        })
         return
 
     insert_future_concerts(concerts_bruts, metrics_extra={"mode": "bootstrap"}, raise_on_error=True)

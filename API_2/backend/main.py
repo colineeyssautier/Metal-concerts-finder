@@ -10,7 +10,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException, Query, Depends, BackgroundTasks
 from sqlalchemy.orm import Session
 
-# On importe nos propres fichiers (le point indique le dossier actuel)
 import models
 import database
 from database import engine, get_db, ensure_database_schema
@@ -31,7 +30,6 @@ from metrics import (
 
 from dotenv import load_dotenv
 
-# Charger le fichier .env
 load_dotenv()
 
 # Variable globale pour le scheduler
@@ -103,7 +101,6 @@ async def scraping_automatique():
         except Exception as e:
             print(f"❌ [AUTO-SCRAPING] Erreur: {e}")
         
-        # Attendre 24 heures avant le prochain scraping
         await asyncio.sleep(24 * 60 * 60)  # 24h en secondes
 
 @asynccontextmanager
@@ -114,11 +111,9 @@ async def lifespan(app: FastAPI):
     print("🚀 DÉMARRAGE DU SERVEUR")
     print("="*60)
     
-    # Nettoyer les concerts passés et vérifier la base de données
     from database import SessionLocal
     db = SessionLocal()
     
-    # Supprimer tous les concerts passés
     now = datetime.now()
     deleted_count = db.query(models.ConcertDB).filter(models.ConcertDB.date_concert < now).delete()
     db.commit()
@@ -149,7 +144,6 @@ async def lifespan(app: FastAPI):
     print(f"📡 Sources actives: {active_sources_count} (lire sources.json)")
     print("="*60 + "\n")
     
-    # Lancer la tâche de scraping automatique toutes les 24h
     global scraping_task
     scraping_task = asyncio.create_task(scraping_automatique())
     
@@ -162,8 +156,7 @@ async def lifespan(app: FastAPI):
         startup_scraping_task.cancel()
     print("\n🛑 Serveur arrêté\n")
 
-# Cette ligne crée automatiquement les tables dans le fichier concerts.db 
-# si elles n'existent pas encore au lancement.
+
 ensure_database_schema()
 
 from fastapi.openapi.docs import get_swagger_ui_html
@@ -171,11 +164,10 @@ from fastapi.openapi.docs import get_swagger_ui_html
 app = FastAPI(
     title="Metal Finder API",
     lifespan=lifespan,
-    docs_url=None,  # Désactive la route par défaut qui bug
+    docs_url=None,  
     redoc_url=None
 )
 
-# On recrée la route /docs proprement
 @app.get("/docs", include_in_schema=False)
 async def custom_swagger_ui_html():
     return get_swagger_ui_html(
@@ -193,7 +185,7 @@ origins = [
     "http://localhost:8080",
     "http://127.0.0.1:8081",
     "http://localhost:8081",
-    "https://metal-finder.online",     # Ton site IONOS (obligatoire)
+    "https://metal-finder.online",     
     "https://www.metal-finder.online",
     "https://metal-finder-api.fly.dev",
 ]
@@ -215,14 +207,10 @@ async def add_security_headers(request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(self), microphone=(), camera=()"
-    # Le backend peut être servi derrière un reverse proxy TLS ; HSTS reste utile côté API publique.
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-    # CSP permissive mais explicite pour API JSON (pas de rendu HTML ici).
     response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     return response
 
-# Clé API pour sécuriser l'envoi de données.
-# Alignée sur le reste du backend (ai_agent.py) qui utilise "changeme".
 API_KEY = os.getenv("METAL_API_KEY", "changeme")
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -260,7 +248,6 @@ def check_api_key(x_api_key: Optional[str]):
     if x_api_key != API_KEY:
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
-# --- ENDPOINTS ---
 
 @app.post("/api/data/update")
 def data_update(
@@ -277,10 +264,8 @@ def data_update(
             detail="Concert hors zone France: coordonnées refusées."
         )
     
-    # Création de l'objet pour la base de données
     db_concert = models.ConcertDB(**concert.dict(), source="manual-api")
     
-    # Sauvegarde dans la base SQLite
     db.add(db_concert)
     db.commit()
     db.refresh(db_concert)
@@ -311,15 +296,10 @@ def concerts_search(
     if groupe_nom:
         query = query.filter(models.ConcertDB.groupe_nom.ilike(f"%{groupe_nom}%"))
     
-    # Filtrage par nom de ville (sans géocodage)
     if ville and not (lat and lon):
-        # Si ville fournie mais pas de coordonnées, chercher par nom
         query = query.filter(models.ConcertDB.lieu_ville.ilike(f"%{ville}%"))
 
-    # Filtrage par sous-genre
     if subgenre:
-        # Le sous-genre est stocké en JSON (liste). On applique un filtrage Python robuste
-        # pour rester compatible avec SQLite/SQLAlchemy selon la forme stockée.
         requested_subgenre = subgenre.strip().lower()
     else:
         requested_subgenre = None
@@ -332,10 +312,8 @@ def concerts_search(
             target_date = datetime.fromisoformat(date).date()
             start_datetime = datetime.combine(target_date, datetime.min.time())
             
-            # Ajouter 3 mois à la date sélectionnée
             end_datetime = start_datetime + relativedelta(months=3)
             
-            # Filtrer les concerts entre la date sélectionnée et 3 mois plus tard
             query = query.filter(models.ConcertDB.date_concert >= start_datetime)
             query = query.filter(models.ConcertDB.date_concert <= end_datetime)
         except ImportError:
@@ -389,7 +367,6 @@ def concerts_search(
         filtered_results = sorted(filtered_results, key=lambda x: x.date_concert)[:limit]
         return filtered_results
 
-    # Trier par date et limiter les résultats
     results = sorted(results, key=lambda x: x.date_concert)[:limit]
     return results
 
@@ -424,7 +401,6 @@ async def start_scraping(
     """Déclenche le scraping des sources configurées en arrière-plan."""
     check_api_key(x_api_key)
     
-    # Lancer le scraping des sources en tâche d'arrière-plan
     background_tasks.add_task(scraper_service.run_scraping_cycle)
     
     return {
@@ -441,10 +417,8 @@ async def geocode_city(
     Géocode une ville avec cache persistant.
     Vérifie d'abord le cache, sinon interroge Nominatim et met en cache.
     """
-    # Normaliser la requête (minuscules, sans espaces superflus)
     city_normalized = city.strip().lower()
     
-    # 1. Chercher dans le cache
     cached = db.query(models.GeocodeCache).filter(
         models.GeocodeCache.city_query == city_normalized
     ).first()
@@ -459,7 +433,6 @@ async def geocode_city(
             "cached_at": cached.cached_at.isoformat()
         }
     
-    # 2. Si pas en cache, interroger Nominatim
     try:
         async with httpx.AsyncClient() as client:
             response = await client.get(
@@ -481,13 +454,11 @@ async def geocode_city(
             if not data:
                 raise HTTPException(status_code=404, detail=f"Ville '{city}' non trouvée")
             
-            # 3. Extraire les coordonnées et mettre en cache
             result = data[0]
             latitude = float(result["lat"])
             longitude = float(result["lon"])
             display_name = result["display_name"]
             
-            # Sauvegarder dans le cache
             new_cache = models.GeocodeCache(
                 city_query=city_normalized,
                 latitude=latitude,
