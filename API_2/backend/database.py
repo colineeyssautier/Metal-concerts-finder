@@ -36,7 +36,7 @@ Base = declarative_base()
 
 
 def ensure_database_schema():
-    Base.metadata.create_all(bind=engine)
+    Base.metadata.create_all(bind=engine)  # crée aussi concert_submissions si absente
 
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
@@ -50,6 +50,12 @@ def ensure_database_schema():
             connection.execute(text("ALTER TABLE concerts ADD COLUMN source VARCHAR"))
         if "source_url" not in columns:
             connection.execute(text("ALTER TABLE concerts ADD COLUMN source_url VARCHAR"))
+        if "image_url" not in columns:
+            connection.execute(text("ALTER TABLE concerts ADD COLUMN image_url VARCHAR"))
+        if "lieu_nom" not in columns:
+            connection.execute(text("ALTER TABLE concerts ADD COLUMN lieu_nom VARCHAR"))
+        if "prix" not in columns:
+            connection.execute(text("ALTER TABLE concerts ADD COLUMN prix VARCHAR"))
         connection.execute(text("CREATE INDEX IF NOT EXISTS ix_concerts_source ON concerts (source)"))
         connection.execute(text("CREATE INDEX IF NOT EXISTS ix_concerts_source_url ON concerts (source_url)"))
 

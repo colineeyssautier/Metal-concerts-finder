@@ -8,14 +8,30 @@
         "priority": 10,
         "country": "FR",
         "strict_metal_filter": false,
-        "description": "AgrÃ©gateur spÃ©cialisÃ© concerts metal et hardcore - volume maximal"
+        "description": "AgrÃ©gateur spÃ©cialisÃ© concerts metal et hardcore - volume maximal",
+        "genre_hints": [
+            "metal",
+            "death",
+            "black",
+            "thrash",
+            "doom",
+            "hardcore"
+        ]
     },
     {
         "id": "razibus-national",
         "name": "Razibus (Tous les concerts Ã  venir)",
-        "url": "https://razibus.net/evenements-2026.php",
+        "url": "https://razibus.net/evenements-a-venir.php",
         "parser_type": "razibus_spider",
-        "is_active": true
+        "is_active": true,
+        "genre_hints": [
+            "metal",
+            "hardcore",
+            "death",
+            "black",
+            "thrash",
+            "doom"
+        ]
     },
     {
         "id": "hornsup-concerts",
@@ -26,7 +42,14 @@
         "priority": 10,
         "country": "FR",
         "strict_metal_filter": false,
-        "description": "MÃ©dia metal avec agenda de concerts spÃ©cialisÃ©"
+        "description": "MÃ©dia metal avec agenda de concerts spÃ©cialisÃ©",
+        "genre_hints": [
+            "metal",
+            "hardcore",
+            "death",
+            "black",
+            "thrash"
+        ]
     },
     {
         "id": "spirit-of-metal-france",
@@ -37,7 +60,14 @@
         "priority": 9,
         "country": "FR",
         "strict_metal_filter": false,
-        "description": "Placeholder inactif: URL Ã  confirmer et parser spÃ©cifique Ã  prÃ©voir"
+        "description": "Placeholder inactif: URL Ã  confirmer et parser spÃ©cifique Ã  prÃ©voir",
+        "genre_hints": [
+            "metal",
+            "death",
+            "black",
+            "folk",
+            "power"
+        ]
     },
     {
         "id": "garmonbozia-agenda",
@@ -70,7 +100,12 @@
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": false,
-        "description": "Promoteur Ã  gros volume sur les salles moyennes"
+        "description": "Promoteur Ã  gros volume sur les salles moyennes",
+        "genre_hints": [
+            "metal",
+            "hardcore",
+            "thrash"
+        ]
     },
     {
         "id": "base-productions-home",
@@ -81,7 +116,13 @@
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": false,
-        "description": "Promoteur avec beaucoup de heavy, thrash et metal traditionnel"
+        "description": "Promoteur avec beaucoup de heavy, thrash et metal traditionnel",
+        "genre_hints": [
+            "metal",
+            "thrash",
+            "heavy",
+            "hard rock"
+        ]
     },
     {
         "id": "le-ferrailleur-nantes",
@@ -92,7 +133,12 @@
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": true,
-        "description": "Salle nantaise trÃ¨s rÃ©guliÃ¨re sur le metal et le rock"
+        "description": "Salle nantaise trÃ¨s rÃ©guliÃ¨re sur le metal et le rock",
+        "genre_hints": [
+            "metal",
+            "hardcore",
+            "doom"
+        ]
     },
     {
         "id": "rock-n-eat-lyon",
@@ -114,7 +160,13 @@
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": true,
-        "description": "Salle colmarienne avec une programmation metal rÃ©guliÃ¨re"
+        "description": "Salle colmarienne avec une programmation metal rÃ©guliÃ¨re",
+        "genre_hints": [
+            "metal",
+            "thrash",
+            "death",
+            "hardcore"
+        ]
     },
     {
         "id": "gibus-paris",
@@ -169,7 +221,11 @@
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": true,
-        "description": "Salle toulousaine avec programmation rock et metal rÃ©guliÃ¨re"
+        "description": "Salle toulousaine avec programmation rock et metal rÃ©guliÃ¨re",
+        "genre_hints": [
+            "metal",
+            "rock"
+        ]
     },
     {
         "id": "usine-a-musique-toulouse",
@@ -191,7 +247,12 @@
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": true,
-        "description": "QG des concerts de taille modeste Ã  Paris"
+        "description": "QG des concerts de taille modeste Ã  Paris",
+        "genre_hints": [
+            "metal",
+            "hardcore",
+            "death"
+        ]
     },
     {
         "id": "machine-moulin-rouge-paris",
@@ -202,7 +263,13 @@
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": true,
-        "description": "Programmation dense avec de belles affiches metal"
+        "description": "Programmation dense avec de belles affiches metal",
+        "genre_hints": [
+            "metal",
+            "hardcore",
+            "death",
+            "black"
+        ]
     },
     {
         "id": "trabendo-paris",
@@ -224,7 +291,11 @@
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": true,
-        "description": "Salle adaptÃ©e aux groupes Ã©mergents et scÃ¨nes spÃ©cialisÃ©es"
+        "description": "Salle adaptÃ©e aux groupes Ã©mergents et scÃ¨nes spÃ©cialisÃ©es",
+        "genre_hints": [
+            "metal",
+            "hardcore"
+        ]
     },
     {
         "id": "le-klub-paris",
@@ -235,7 +306,12 @@
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": true,
-        "description": "Cave mythique orientÃ©e black metal, punk et musiques sombres"
+        "description": "Cave mythique orientÃ©e black metal, punk et musiques sombres",
+        "genre_hints": [
+            "black",
+            "metal",
+            "punk"
+        ]
     },
     {
         "id": "linternational-paris",
@@ -275,7 +351,7 @@
         "name": "La MÃ©canique Ondulatoire (Paris)",
         "url": "https://75.agendaculturel.fr/la-mecanique-ondulatoire#programmation",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 6,
         "country": "FR",
         "strict_metal_filter": true,
@@ -303,7 +379,7 @@
         "name": "Les Cuizines (Chelles)",
         "url": "https://www.lescuizines.fr/events/",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": true,
@@ -319,7 +395,7 @@
         "name": "Le Molotov (Marseille)",
         "url": "https://lemolotov.com/agenda/",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": true,
@@ -347,7 +423,7 @@
         "name": "L'Espace Julien (Marseille)",
         "url": "https://espace-julien.com/agenda?search=&category=45&ssks_datepicker_start_date_max=&location=All&ssks_datepicker_start_date_min=now%20-3%20hours&ssks_datepicker_end_date_min=now%20-3%20hours",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": true,
@@ -386,7 +462,7 @@
         "name": "Le Transbordeur (Lyon)",
         "url": "https://www.transbordeur.fr/agenda/",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": false,
@@ -402,7 +478,7 @@
         "name": "Ninkasi Gerland / Kao (Lyon)",
         "url": "https://www.ninkasi.fr/agenda/",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": false,
@@ -440,7 +516,7 @@
         "name": "Le Metronum (Toulouse)",
         "url": "https://metronum.toulouse.fr/agenda/",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": false,
@@ -457,7 +533,7 @@
         "name": "L'Altherax Music (Nice)",
         "url": "https://www.altherax.com/",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": true,
@@ -501,7 +577,7 @@
         "name": "Stereolux (Nantes)",
         "url": "https://www.stereolux.org/agenda",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": false,
@@ -639,7 +715,7 @@
         "name": "Rock School Barbey (Bordeaux)",
         "url": "https://www.rockschool-barbey.com/agenda/",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": false,
@@ -693,14 +769,19 @@
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": true,
-        "description": "Complexe recent pense pour public rock/metal"
+        "description": "Complexe recent pense pour public rock/metal",
+        "genre_hints": [
+            "metal",
+            "hardcore",
+            "death"
+        ]
     },
     {
         "id": "aeronef-lille",
         "name": "L'Aeronef (Lille)",
         "url": "https://aeronef.fr/agenda/",
         "parser_type": "universel",
-        "is_active": true,
+        "is_active": false,
         "priority": 7,
         "country": "FR",
         "strict_metal_filter": false,
@@ -742,7 +823,15 @@
         "priority": 9,
         "country": "FR",
         "strict_metal_filter": false,
-        "description": "Webzine spÃ©cialisÃ© metal avec agenda complet des concerts en France"
+        "description": "Webzine spÃ©cialisÃ© metal avec agenda complet des concerts en France",
+        "genre_hints": [
+            "metal",
+            "death",
+            "black",
+            "thrash",
+            "doom",
+            "hardcore"
+        ]
     },
     {
         "id": "bataclan",

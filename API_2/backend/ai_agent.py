@@ -28,7 +28,36 @@ API_KEY = "changeme"  # Doit être la même que dans main.py
 # On initialise le géocodeur (l'outil cartographique) [cite: 81]
 geolocator = Nominatim(user_agent="metal_concert_scraper_v1")
 CITY_COORDINATES_CACHE = {}
+_ARTIST_IMAGE_CACHE: dict = {}
 logger = logging.getLogger(__name__)
+
+
+def fetch_artist_image(band_name: str) -> str | None:
+    """Cherche l'image d'un artiste via l'API Deezer (gratuite, sans clé).
+    Retourne l'URL de l'image 250x250, ou None si introuvable.
+    Résultats mis en cache en mémoire pour éviter les appels redondants."""
+    if not band_name:
+        return None
+    cache_key = band_name.strip().lower()
+    if cache_key in _ARTIST_IMAGE_CACHE:
+        return _ARTIST_IMAGE_CACHE[cache_key]
+    try:
+        time.sleep(0.3)
+        resp = requests.get(
+            "https://api.deezer.com/search/artist",
+            params={"q": band_name, "limit": 1},
+            timeout=5,
+        )
+        if resp.status_code == 200:
+            data = resp.json().get("data", [])
+            if data:
+                url = data[0].get("picture_medium") or data[0].get("picture")
+                _ARTIST_IMAGE_CACHE[cache_key] = url
+                return url
+    except Exception as e:
+        logger.debug("fetch_artist_image failed for %s: %s", band_name, e)
+    _ARTIST_IMAGE_CACHE[cache_key] = None
+    return None
 
 BANDSINTOWN_ARTISTS = [
     "Gojira", "Architects", "Parkway Drive", "Lorna Shore", "Spiritbox",
@@ -65,6 +94,135 @@ EXTRA_ACCEPTED_TRIBUTE_ARTISTS = {
     "soad",
     "machine head",
 }
+
+# Canonicalisation : token brut (minuscules) → format stocké en DB
+GENRE_CANONICAL: dict = {
+    # nu-metal
+    "nu metal":              "nu-metal",
+    "nu-metal":              "nu-metal",
+    "nü-metal":              "nu-metal",
+    "nü metal":              "nu-metal",
+    "rap metal":             "nu-metal",
+    # metalcore
+    "metalcore":             "metalcore",
+    "melodic metalcore":     "metalcore",
+    # deathcore
+    "deathcore":             "deathcore",
+    # hardcore / post-hardcore
+    "hardcore":              "hardcore",
+    "post-hardcore":         "hardcore",
+    "post hardcore":         "hardcore",
+    "beatdown hardcore":     "hardcore",
+    # death metal
+    "death metal":           "death-metal",
+    "melodic death metal":   "death-metal",
+    "technical death metal": "death-metal",
+    "brutal death metal":    "death-metal",
+    "melodic death":         "death-metal",
+    # black metal
+    "black metal":           "black-metal",
+    "atmospheric black metal": "black-metal",
+    "raw black metal":       "black-metal",
+    "symphonic black metal": "symphonic-metal",
+    # doom / sludge / stoner
+    "doom metal":            "doom-metal",
+    "sludge metal":          "doom-metal",
+    "stoner metal":          "doom-metal",
+    "funeral doom":          "doom-metal",
+    "doom":                  "doom-metal",
+    "stoner":                "doom-metal",
+    "sludge":                "doom-metal",
+    "doom rock":             "doom-metal",
+    # thrash
+    "thrash metal":          "thrash-metal",
+    "thrash":                "thrash-metal",
+    "bay area thrash":       "thrash-metal",
+    "crossover thrash":      "thrash-metal",
+    # progressive
+    "progressive metal":     "progressive-metal",
+    "prog metal":            "progressive-metal",
+    "technical metal":       "progressive-metal",
+    "tech metal":            "progressive-metal",
+    # folk / viking / pagan
+    "folk metal":            "folk-metal",
+    "viking metal":          "folk-metal",
+    "pagan metal":           "folk-metal",
+    "celtic metal":          "folk-metal",
+    # symphonic
+    "symphonic metal":       "symphonic-metal",
+    # gothic
+    "gothic metal":          "gothic-metal",
+    # industrial
+    "industrial metal":      "industrial-metal",
+    # power / speed
+    "power metal":           "power-metal",
+    "speed metal":           "power-metal",
+    # heavy / classic
+    "heavy metal":           "heavy-metal",
+    "nwobhm":                "heavy-metal",
+    "traditional metal":     "heavy-metal",
+    # alternative
+    "alternative metal":     "alternative-metal",
+    "alt-metal":             "alternative-metal",
+    "alternative-metal":     "alternative-metal",
+    # djent
+    "djent":                 "djent",
+    # grindcore / powerviolence
+    "grindcore":             "grindcore",
+    "goregrind":             "grindcore",
+    "powerviolence":         "grindcore",
+    # crossover (thrash/punk)
+    "crossover":             "thrash-metal",
+    # mathcore
+    "mathcore":              "mathcore",
+    "math core":             "mathcore",
+    # hard rock
+    "hard rock":             "hard-rock",
+    "hard-rock":             "hard-rock",
+    "heavy rock":            "hard-rock",
+    "heavy psych":           "hard-rock",
+    # glam / sleaze
+    "glam metal":            "heavy-metal",
+    "glam":                  "heavy-metal",
+    "sleaze rock":           "hard-rock",
+    # black-death composite
+    "black death":           "black-metal",
+    "blackened death":       "death-metal",
+    "blackened":             "black-metal",
+    # générique
+    "metal":                 "metal",
+}
+
+# Ensemble des genres canoniques reconnus comme "métal confirmé"
+SPECIFIC_METAL_GENRES = {
+    "metal",
+    "metalcore", "deathcore", "hardcore", "death-metal", "black-metal",
+    "doom-metal", "thrash-metal", "progressive-metal", "folk-metal",
+    "symphonic-metal", "gothic-metal", "industrial-metal", "nu-metal",
+    "power-metal", "heavy-metal", "alternative-metal", "djent",
+    "grindcore", "mathcore",
+}
+
+
+def _canonicalize_genre_tokens(genre_tokens: list) -> list:
+    """Convertit les tokens bruts (ex: 'Nu Metal') en format canonique (ex: 'nu-metal').
+    Gère aussi les tokens composés comme 'nu metal indus' en cherchant la sous-chaîne la plus longue."""
+    # Tri décroissant par longueur pour prioriser les clés les plus spécifiques
+    _sorted_keys = sorted(GENRE_CANONICAL.keys(), key=len, reverse=True)
+    result = []
+    for t in genre_tokens:
+        key = t.lower().strip()
+        if key in GENRE_CANONICAL:
+            result.append(GENRE_CANONICAL[key])
+        else:
+            # Recherche de la sous-chaîne canonique la plus longue dans le token
+            matched = None
+            for canonical_key in _sorted_keys:
+                if canonical_key in key:
+                    matched = GENRE_CANONICAL[canonical_key]
+                    break
+            result.append(matched if matched else key)
+    return list(set(result))
 
 
 def parse_concert_datetime(date_value):
@@ -104,7 +262,8 @@ def _split_genre_tokens(genre_values):
         normalized = str(value or "").strip().lower()
         if not normalized:
             continue
-        parts = [part.strip() for part in normalized.replace("|", ",").split(",") if part.strip()]
+        # Split on comma, pipe, and slash (e.g. "GRINDCORE / POWERVIOLENCE")
+        parts = [part.strip() for part in normalized.replace("|", ",").replace("/", ",").split(",") if part.strip()]
         if parts:
             tokens.extend(parts)
         else:
@@ -115,33 +274,45 @@ def _split_genre_tokens(genre_values):
 def _resolve_metal_genres(item):
     group_name = str(item.get("groupe") or item.get("groupe_nom") or "").strip()
     genre_values = _normalize_genre_values(item.get("genre") or item.get("subgenre"))
-    extra_context = [
-        str(item.get("description") or "").strip(),
-        str(item.get("summary") or "").strip(),
-        str(item.get("raw_text") or "").strip(),
-        str(item.get("source") or "").strip(),
-    ]
-    haystack_parts = [group_name] + genre_values + [value for value in extra_context if value]
-    haystack = " ".join(haystack_parts).lower().strip()
     genre_tokens = _split_genre_tokens(genre_values)
+    canonical_tokens = _canonicalize_genre_tokens(genre_tokens)
 
-    if any(token in EXTRA_ACCEPTED_GENRE_TOKENS for token in genre_tokens):
+    # 1. Genres spécifiques hard/heavy rock autorisés (vérification sur tokens bruts ET canoniques)
+    if (any(token in EXTRA_ACCEPTED_GENRE_TOKENS for token in genre_tokens) or
+            any(ct == "hard-rock" for ct in canonical_tokens)):
         return ["hard-rock"], True, "Matched targeted allowlist genre (hard/heavy rock)"
 
+    # 2. Tribute explicite à un artiste metal
     for token in genre_tokens:
         if "tribute to" not in token:
             continue
         if any(artist in token for artist in EXTRA_ACCEPTED_TRIBUTE_ARTISTS):
             return ["metal-tribute"], True, "Matched targeted allowlist tribute to a metal artist"
 
-    detected = detecter_genre_metal(group_name or haystack, haystack)
+    # 3. Genre explicitement spécifique — on travaille sur les tokens canoniques
+    # pour éviter les faux négatifs dus aux espaces/tirets (ex: "nu metal" vs "nu-metal")
+    specific_canonical = [t for t in canonical_tokens if t in SPECIFIC_METAL_GENRES]
+    if specific_canonical:
+        # On ajoute "metal" si l'artiste n'a que des sous-genres trop nichés (ex: mathcore sans "metal")
+        genres_out = list(set(specific_canonical))
+        return genres_out, True, f"Matched specific metal genre: {', '.join(genres_out)}"
+
+    # 4. Détection par nom d'artiste + description (sans les genre_values dans le haystack
+    # pour éviter les faux positifs du genre par défaut "metal")
+    description_parts = [
+        str(item.get("description") or "").strip(),
+        str(item.get("summary") or "").strip(),
+        str(item.get("raw_text") or "").strip(),
+    ]
+    detection_haystack = " ".join([group_name] + [v for v in description_parts if v]).lower()
+
+    detected = detecter_genre_metal(group_name or detection_haystack, detection_haystack)
     if detected:
-        return detected, True, f"Matched metal filter with: {', '.join(detected)}"
+        # Canonicaliser aussi les genres détectés par la fonction de setlistfm
+        canonical_detected = _canonicalize_genre_tokens(detected)
+        return canonical_detected or detected, True, f"Matched metal filter on artist name/description: {', '.join(detected)}"
 
-    if genre_values:
-        return genre_values, False, f"Genre payload did not match metal filter: {', '.join(genre_values)}"
-
-    return [], False, "Artist name and genre payload did not match the metal keyword filter"
+    return [], False, f"Artist '{group_name}' did not match metal filter (genre: {genre_values})"
 
 def get_coordinates(ville):
     """Transforme un nom de ville en latitude/longitude [cite: 107]"""
@@ -758,6 +929,9 @@ def insert_future_concerts(concerts_bruts, metrics_extra=None, persist_metrics=T
             "lieu_lon": lon,
             "popularite_score": random.randint(10, 100),
             "source_url": item.get("source_url") or item.get("url") or item.get("ticket_url"),
+            "image_url": fetch_artist_image(concert_group),
+            "lieu_nom": item.get("lieu_nom") or item.get("lieu") or item.get("venue"),
+            "prix": item.get("prix") or item.get("price"),
         }
 
         try:

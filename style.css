@@ -256,46 +256,275 @@ p {
 
 
 .evenements-container {
-    display: flex; /* Active le Flexbox */
-    flex-wrap: wrap; /* Permet aux cartes de passer à la ligne */
-    gap: 30px; /* Espace entre les cartes (Horizontal et Vertical) */
-    justify-content: center; /* Centre les cartes sur l'axe horizontal */
-    max-width: 1200px; /* Limite la largeur du conteneur pour le centrer */
-    margin: 0 auto; /* Centre le conteneur lui-même dans la page */
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 860px;
+    margin: 0 auto;
 }
 
-/* 2. Styles et Dimensionnement des Cartes */
+/* Carte horizontale pleine largeur */
 .evenement-card {
-    background-color: #2c2c2c;
-    border-radius: 12px;
-    box-shadow: 0 6px 15px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: row;
+    background-color: #1c1c1c;
+    border-radius: 10px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
     overflow: hidden;
-    
-    /* Dimensionnement Flexbox pour ~300px et empêcher l'étirement */
-    flex-basis: 300px; /* Largeur de base de la carte */
-    flex-grow: 0; /* Empêche la carte de s'étirer */
-    flex-shrink: 1; /* Permet à la carte de rétrécir si l'espace manque */
-    
-    transition: transform 0.3s ease;
+    border-left: 3px solid #8B0000;
+    transition: box-shadow 0.2s, border-color 0.2s;
+    width: 100%;
 }
 
 .evenement-card:hover {
-    transform: translateY(-5px); /* Petit effet de survol */
-    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 6px 28px rgba(180, 0, 0, 0.55);
+    border-left-color: #cc0000;
 }
 
-/* Styles des éléments internes de la carte */
+.evenement-card:hover .band-name {
+    color: #ff4d4d;
+}
+
+/* Zone image — largeur fixe, hauteur étirée à la carte */
 .card-image {
-    height: 150px;
-    background-size: cover;
-    background-position: center;
+    width: 170px;
+    min-width: 170px;
+    flex-shrink: 0;
+    background-color: #2a2a2a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    align-self: stretch;
 }
 
+.card-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/* Zone texte */
 .card-content {
-    padding: 15px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 22px;
+    min-height: 140px;
 }
 
+/* Titre du groupe */
+.band-name {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 400;
+    color: #fff;
+    line-height: 1.25;
+    font-family: 'Oswald', sans-serif;
+    letter-spacing: 0.02em;
+    transition: color 0.2s;
+}
 
+/* Infos (genre, lieu, date) — 15px sous le titre */
+.card-info {
+    margin-top: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+}
+
+.card-info .event-details {
+    margin: 0;
+    padding: 0;
+    background: none;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: #999;
+    line-height: 1.45;
+    letter-spacing: 0.02em;
+}
+
+.card-info .card-venue {
+    color: #ccc;
+    font-size: 0.9rem;
+}
+
+.card-info .card-price {
+    color: #b8a060;
+    font-size: 0.82rem;
+    margin-top: 2px;
+}
+
+.card-info .event-details.distance-line {
+    color: #e07b7b;
+}
+
+/* Ligne du bas : bouton centré */
+.card-footer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-top: 12px;
+}
+
+.details-button {
+    background: rgba(139, 0, 0, 0.18);
+    border: 1px solid rgba(139, 0, 0, 0.5);
+    color: #e07b7b;
+    padding: 8px 0;
+    width: 80%;
+    text-align: center;
+    border-radius: 4px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.details-button:hover {
+    background: #8B0000;
+    border-color: #8B0000;
+    color: #fff;
+}
+
+.details-button.disabled {
+    background: rgba(60, 60, 60, 0.15);
+    border-color: #333;
+    color: #555;
+    cursor: default;
+}
+
+/* Icone inline dans les infos de la card */
+.card-icon {
+    width: 0.85rem;
+    height: 0.85rem;
+    fill: #ff9a9a;
+    flex-shrink: 0;
+    vertical-align: -0.1em;
+    margin-right: 4px;
+}
+
+@media (max-width: 560px) {
+    .card-image { width: 110px; min-width: 110px; }
+    .band-name  { font-size: 1rem; }
+}
+
+/* ─── Bouton flottant "Submit a concert" ─── */
+#submit-concert-btn {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 900;
+    background: #8B0000;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 10px 16px;
+    font-size: 0.85rem;
+    font-weight: bold;
+    cursor: pointer;
+    letter-spacing: 0.03em;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+    transition: background 0.2s;
+}
+#submit-concert-btn:hover { background: #a30000; }
+
+/* ─── Modal ─── */
+#submit-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+#submit-modal[hidden] { display: none; }
+
+.modal-backdrop {
+    position: absolute; inset: 0;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(2px);
+}
+
+.modal-box {
+    position: relative;
+    background: #111;
+    border: 1px solid #3a0000;
+    border-radius: 10px;
+    padding: 28px 32px;
+    width: min(520px, 94vw);
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.8);
+    color: #eee;
+}
+
+.modal-box h2 {
+    margin: 0 0 6px;
+    font-size: 1.3rem;
+    color: #ff4d4d;
+    background: none;
+    padding: 0;
+}
+
+.modal-desc {
+    font-size: 0.82rem;
+    color: #aaa;
+    margin: 0 0 18px;
+    background: none;
+    padding: 0;
+}
+
+.modal-close {
+    position: absolute; top: 12px; right: 14px;
+    background: none; border: none; color: #aaa;
+    font-size: 1.5rem; cursor: pointer; line-height: 1;
+}
+.modal-close:hover { color: #fff; }
+
+.modal-field { margin-bottom: 14px; }
+.modal-field label { display: block; font-size: 0.8rem; color: #bbb; margin-bottom: 4px; }
+.modal-field .required { color: #ff4d4d; }
+
+.modal-field input,
+.modal-field select {
+    width: 100%;
+    box-sizing: border-box;
+    background: #1e1e1e;
+    border: 1px solid #444;
+    border-radius: 4px;
+    color: #eee;
+    padding: 8px 10px;
+    font-size: 0.9rem;
+}
+.modal-field input:focus,
+.modal-field select:focus { outline: none; border-color: #8B0000; }
+
+/* Honeypot caché */
+#hp-website { position: absolute; left: -9999px; opacity: 0; pointer-events: none; }
+
+.modal-submit-btn {
+    width: 100%;
+    background: #8B0000;
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    padding: 12px;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 6px;
+    transition: background 0.2s;
+}
+.modal-submit-btn:hover { background: #a30000; }
+.modal-submit-btn:disabled { background: #444; cursor: not-allowed; }
+
+.modal-feedback {
+    padding: 10px 14px;
+    border-radius: 5px;
+    font-size: 0.88rem;
+    margin-bottom: 12px;
+}
+.modal-feedback.success { background: #0d2e0d; color: #7ecf7e; border: 1px solid #2d6b2d; }
+.modal-feedback.error   { background: #2e0d0d; color: #f08080; border: 1px solid #6b2d2d; }
 
 .event-details {
     font-size: 0.9em;
@@ -345,12 +574,6 @@ p {
   filter: grayscale(30%);
 }
 
-.details-button {
-  background: #444;
-  color: #fff;
-}
-
-.details-button:hover { filter: brightness(0.95); }
 
 .titre-principal {
    background-color: rgba(0,0,0,0.7);

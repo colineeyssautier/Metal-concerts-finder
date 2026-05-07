@@ -40,6 +40,21 @@ function formatGenres(genres) {
     return genres || 'Unknown';
 }
 
+function formatDateLong(dateObj) {
+    const days   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    const months = ['January','February','March','April','May','June',
+                    'July','August','September','October','November','December'];
+    const d = dateObj.getDate();
+    const suffix = d % 10 === 1 && d !== 11 ? 'st'
+                 : d % 10 === 2 && d !== 12 ? 'nd'
+                 : d % 10 === 3 && d !== 13 ? 'rd' : 'th';
+    return `${days[dateObj.getDay()]}, ${months[dateObj.getMonth()]} ${d}${suffix}, ${dateObj.getFullYear()}`;
+}
+
+function formatTimeLong(dateObj) {
+    return dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
 function formatDistance(distanceKm) {
     if (typeof distanceKm !== 'number') {
         return '';
@@ -52,25 +67,42 @@ function createConcertCard(concert, options = {}) {
     const card = document.createElement('div');
     card.className = 'evenement-card';
 
-    const dateObj = new Date(concert.date_concert);
-    const dateReadable = `${dateObj.toLocaleDateString()} ${dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-    const distanceLine = showDistance && typeof concert.distance_km === 'number'
-        ? `<p class="event-details distance-line">Distance: ${formatDistance(concert.distance_km)}</p>`
-        : '';
-
+    const dateObj    = new Date(concert.date_concert);
+    const dateLong   = formatDateLong(dateObj);
+    const timeLong   = formatTimeLong(dateObj);
     const detailsUrl = concert.source_url || '';
 
+    const venueLine    = concert.lieu_nom
+        ? `<p class="event-details card-venue">${concert.lieu_nom}</p>` : '';
+    const distanceLine = showDistance && typeof concert.distance_km === 'number'
+        ? `<p class="event-details distance-line">${formatDistance(concert.distance_km)}</p>` : '';
+    const priceLine    = concert.prix
+        ? `<p class="event-details card-price">Starting from ${concert.prix}</p>` : '';
+
+    const imageContent = concert.image_url
+        ? `<img src="${concert.image_url}" alt="${concert.groupe_nom}" loading="lazy" onerror="this.outerHTML='<span style=\\'font-size:2.2rem;\\'>🤘</span>'">`
+        : `<span style="font-size:2.2rem;">🤘</span>`;
+
+    const calendarSvg = `<svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1Zm13 9H4v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8ZM5 6a1 1 0 0 0-1 1v2h16V7a1 1 0 0 0-1-1H5Z"/></svg>`;
+    const clockSvg    = `<svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2Zm0 4a1 1 0 0 1 1 1v4.6l2.7 2.7a1 1 0 0 1-1.4 1.4l-3-3A1 1 0 0 1 11 12V7a1 1 0 0 1 1-1Z"/></svg>`;
+    const pinSvg      = `<svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 1 7 7c0 4.29-2.9 8.29-6.27 11.84a1 1 0 0 1-1.46 0C7.9 17.29 5 13.29 5 9a7 7 0 0 1 7-7Zm0 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/></svg>`;
+
     card.innerHTML = `
-        <div class="card-image" style="background-color: #333; display:flex; align-items:center; justify-content:center;">
-            <span style="font-size: 2rem;">🤘</span>
-        </div>
+        <div class="card-image">${imageContent}</div>
         <div class="card-content">
-          <h3 class="band-name">${concert.groupe_nom}</h3>
-          <p class="event-details" style="color: #bbb;">Genre: ${formatGenres(concert.subgenre)}</p>
-          <p class="event-details">📍 ${concert.lieu_ville}</p>
-          <p class="event-details">🗓️ ${dateReadable}</p>
-          ${distanceLine}
-          <button class="buy-button details-button" data-details-url="${detailsUrl}">Details</button>
+            <h2 class="band-name">${concert.groupe_nom}</h2>
+            <div class="card-info">
+                ${venueLine}
+                <p class="event-details">${pinSvg}${concert.lieu_ville}</p>
+                <p class="event-details">${calendarSvg}${dateLong}</p>
+                <p class="event-details">${clockSvg}${timeLong}</p>
+                <p class="event-details">🎸 ${formatGenres(concert.subgenre)}</p>
+                ${priceLine}
+                ${distanceLine}
+            </div>
+            <div class="card-footer">
+                <button class="details-button" data-details-url="${detailsUrl}">Details</button>
+            </div>
         </div>
     `;
 
@@ -324,42 +356,7 @@ async function loadUpcomingConcerts() {
         }
         
         concerts.forEach(concert => {
-            const card = document.createElement('div');
-            card.className = 'evenement-card';
-            const dateObj = new Date(concert.date_concert);
-            const dateReadable = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-            const detailsUrl = concert.source_url || '';
-            
-            let genres = concert.subgenre;
-            if (Array.isArray(genres)) genres = genres.join(', ');
-            
-                        card.innerHTML = `
-                                <div class="card-image" style="background-color: #333; display:flex; align-items:center; justify-content:center;">
-                                        <span style="font-size: 2rem;">🤘</span>
-                                </div>
-                                <div class="card-content">
-                                    <h3 class="band-name">${concert.groupe_nom}</h3>
-                                    <p class="event-details" style="color: #bbb;">Genre: ${genres}</p>
-                                    <p class="event-details">📍 ${concert.lieu_ville}</p>
-                                    <p class="event-details">🗓️ ${dateReadable}</p>
-                                    <div class="card-actions">
-                                        <button class="buy-button details-button" data-details-url="${detailsUrl}">Details</button>
-                                    </div>
-                                </div>
-                        `;
-                        upcomingContainer.appendChild(card);
-
-                        const detailsBtn = card.querySelector('.details-button');
-                        if (detailsBtn) {
-                            const url = detailsBtn.dataset.detailsUrl;
-                            if (url && url.trim() !== '') {
-                                detailsBtn.addEventListener('click', () => {
-                                    window.open(url, '_blank', 'noopener');
-                                });
-                            } else {
-                                detailsBtn.classList.add('disabled');
-                            }
-                        }
+            upcomingContainer.appendChild(createConcertCard(concert));
         });
         
     } catch (error) {
@@ -487,6 +484,88 @@ searchForm.addEventListener('keypress', function(event) {
         }
     }
 });
+
+// ─── Logique du modal de soumission ───────────────────────────────────────
+(function () {
+    const btn     = document.getElementById('submit-concert-btn');
+    const modal   = document.getElementById('submit-modal');
+    const backdrop = document.getElementById('modal-backdrop');
+    const closeBtn = document.getElementById('modal-close-btn');
+    const form    = document.getElementById('submit-form');
+    const feedback = document.getElementById('submit-feedback');
+    const submitBtn = document.getElementById('modal-submit-btn');
+
+    function openModal() {
+        modal.hidden = false;
+        document.body.style.overflow = 'hidden';
+        form.querySelector('#s-groupe').focus();
+    }
+    function closeModal() {
+        modal.hidden = true;
+        document.body.style.overflow = '';
+    }
+
+    btn.addEventListener('click', openModal);
+    closeBtn.addEventListener('click', closeModal);
+    backdrop.addEventListener('click', closeModal);
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !modal.hidden) closeModal();
+    });
+
+    function showFeedback(msg, type) {
+        feedback.textContent = msg;
+        feedback.className = `modal-feedback ${type}`;
+        feedback.hidden = false;
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        feedback.hidden = true;
+
+        const data = {
+            groupe_nom:    form.groupe_nom.value.trim(),
+            subgenre:      form.subgenre.value,
+            date_concert:  form.date_concert.value,
+            lieu_ville:    form.lieu_ville.value.trim(),
+            lieu_nom:      form.lieu_nom.value.trim() || null,
+            source_url:    form.source_url.value.trim() || null,
+            contact_email: form.contact_email.value.trim(),
+            website:       form.website.value,  // honeypot
+        };
+
+        if (!data.groupe_nom || !data.subgenre || !data.date_concert || !data.lieu_ville || !data.contact_email) {
+            showFeedback('Please fill in all required fields.', 'error');
+            return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending…';
+
+        try {
+            const resp = await fetch(`${API_BASE_URL}/api/concerts/submit`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data),
+            });
+            const result = await resp.json();
+
+            if (resp.ok) {
+                showFeedback('✅ ' + (result.message || 'Submission received! Thank you.'), 'success');
+                form.reset();
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit for review';
+            } else {
+                showFeedback('❌ ' + (result.detail || 'Submission failed.'), 'error');
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit for review';
+            }
+        } catch (err) {
+            showFeedback('❌ Network error. Please try again.', 'error');
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Submit for review';
+        }
+    });
+})();
 
 // Restore upcoming concerts when form is reset
 searchForm.addEventListener('reset', function() {

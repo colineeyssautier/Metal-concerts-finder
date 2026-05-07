@@ -7,8 +7,11 @@ import asyncio
 import httpx
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Header, HTTPException, Query, Depends, BackgroundTasks
+from fastapi import FastAPI, Header, HTTPException, Query, Depends, BackgroundTasks, Request
 from sqlalchemy.orm import Session
+import hashlib
+import time
+from collections import defaultdict
 
 import models
 import database
@@ -238,6 +241,9 @@ def serialize_concert(concert: models.ConcertDB, distance_km: Optional[float] = 
         "source": concert.source or "unknown",
         "source_url": concert.source_url,
         "ticket_url": concert.source_url,
+        "image_url": concert.image_url,
+        "lieu_nom": concert.lieu_nom,
+        "prix": concert.prix,
     }
     if distance_km is not None:
         payload["distance_km"] = round(distance_km, 1)
@@ -497,6 +503,159 @@ async def manual_scraping_trigger(x_api_key: Optional[str] = Header(None)):
         "status": "triggered",
         "message": "Scraping des sources configurées lancé. Consultez les logs du serveur pour suivre la progression."
     }
+
+
+# ============================================================================
+# SOUMISSION PUBLIQUE DE CONCERTS
+# ============================================================================
+
+METAL_SUBGENRES = {
+    "metal", "metalcore", "deathcore", "hardcore", "djent",
+    "death-metal", "black-metal", "thrash-metal", "doom-metal",
+    "progressive-metal", "power-metal", "nu-metal", "alternative-metal",
+    "heavy-metal", "symphonic-metal", "industrial-metal",
+    "melodic-death-metal", "folk-metal", "grindcore", "hard-rock",
+}
+
+_submit_rate: dict = defaultdict(list)  # ip_hash -> [timestamps]
+
+
+def _check_submit_rate(ip: str):
+    key = hashlib.sha256(ip.encode()).hexdigest()[:16]
+    now = time.time()
+    _submit_rate[key] = [t for t in _submit_rate[key] if now - t < 86400]
+    if len(_submit_rate[key]) >= 5:
+        raise HTTPException(status_code=429, detail="Too many submissions. Please try again tomorrow.")
+    _submit_rate[key].append(now)
+    return key
+
+
+@app.post("/api/concerts/submit")
+async def submit_concert(
+    submission: models.ConcertSubmissionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Soumission publique d'un concert. Passe en file d'attente pour validation admin."""
+    # 1. Honeypot
+    if submission.website:
+        return {"status": "received"}  # silencieux pour ne pas aider les bots
+
+    # 2. Rate limit
+    client_ip = request.client.host if request.client else "unknown"
+    ip_hash = _check_submit_rate(client_ip)
+
+    # 3. Genre metal obligatoire
+    if submission.subgenre.lower().strip() not in METAL_SUBGENRES:
+        raise HTTPException(status_code=422, detail="Only metal concerts are accepted.")
+
+    # 4. Date dans le futur
+    if submission.date_concert <= datetime.now():
+        raise HTTPException(status_code=422, detail="Concert date must be in the future.")
+
+    # 5. Ville géocodable en France
+    from ai_agent import get_coordinates
+    from geo_constants import is_in_france_bounds
+    lat, lon = get_coordinates(submission.lieu_ville)
+    if lat is None or lon is None:
+        raise HTTPException(status_code=422, detail=f"City '{submission.lieu_ville}' could not be located.")
+    if not is_in_france_bounds(lat, lon):
+        raise HTTPException(status_code=422, detail="Only concerts in France are accepted for now.")
+
+    db_submission = models.ConcertSubmission(
+        groupe_nom=submission.groupe_nom.strip(),
+        lieu_nom=submission.lieu_nom.strip() if submission.lieu_nom else None,
+        lieu_ville=submission.lieu_ville.strip(),
+        date_concert=submission.date_concert,
+        subgenre=submission.subgenre.lower().strip(),
+        contact_email=submission.contact_email.strip(),
+        source_url=submission.source_url.strip() if submission.source_url else None,
+        status="pending",
+        submitted_at=datetime.now(),
+        ip_hash=ip_hash,
+    )
+    db.add(db_submission)
+    db.commit()
+
+    return {"status": "received", "message": "Your submission is pending review. Thank you!"}
+
+
+@app.get("/api/admin/submissions")
+def list_submissions(
+    status: str = Query("pending", description="pending / approved / rejected / all"),
+    x_api_key: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Liste les soumissions (admin uniquement)."""
+    check_api_key(x_api_key)
+    q = db.query(models.ConcertSubmission)
+    if status != "all":
+        q = q.filter(models.ConcertSubmission.status == status)
+    return q.order_by(models.ConcertSubmission.submitted_at.desc()).all()
+
+
+@app.post("/api/admin/submissions/{submission_id}/approve")
+def approve_submission(
+    submission_id: int,
+    x_api_key: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Approuve une soumission : géocode, récupère l'image et insère en base concerts."""
+    check_api_key(x_api_key)
+
+    sub = db.query(models.ConcertSubmission).filter(models.ConcertSubmission.id == submission_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    if sub.status != "pending":
+        raise HTTPException(status_code=409, detail=f"Submission is already '{sub.status}'.")
+
+    from ai_agent import get_coordinates, fetch_artist_image
+    lat, lon = get_coordinates(sub.lieu_ville)
+    if lat is None or lon is None:
+        raise HTTPException(status_code=422, detail="City geocoding failed.")
+    if not is_in_france_bounds(lat, lon):
+        raise HTTPException(status_code=422, detail="City is outside France.")
+
+    concert = models.ConcertDB(
+        groupe_nom=sub.groupe_nom,
+        subgenre=[sub.subgenre],
+        date_concert=sub.date_concert,
+        lieu_ville=sub.lieu_ville,
+        lieu_lat=lat,
+        lieu_lon=lon,
+        popularite_score=50,
+        source="user-submission",
+        source_url=sub.source_url,
+        image_url=fetch_artist_image(sub.groupe_nom),
+    )
+    db.add(concert)
+    sub.status = "approved"
+    db.commit()
+    db.refresh(concert)
+
+    return {"status": "approved", "concert_id": concert.id}
+
+
+@app.post("/api/admin/submissions/{submission_id}/reject")
+def reject_submission(
+    submission_id: int,
+    notes: Optional[str] = Query(None),
+    x_api_key: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Rejette une soumission."""
+    check_api_key(x_api_key)
+
+    sub = db.query(models.ConcertSubmission).filter(models.ConcertSubmission.id == submission_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+
+    sub.status = "rejected"
+    if notes:
+        sub.admin_notes = notes
+    db.commit()
+
+    return {"status": "rejected"}
 
 
 # ============================================================================

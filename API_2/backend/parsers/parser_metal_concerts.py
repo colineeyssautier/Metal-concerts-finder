@@ -1,5 +1,7 @@
 from seleniumbase import SB
 from bs4 import BeautifulSoup
+import re
+import sys
 import time
 import random
 
@@ -11,9 +13,9 @@ def scrape_concerts_metal(
     all_results = []
     print(f"🚀 Démarrage de l'aspiration avec SeleniumBase (Undetected Mode)...")
 
-    # SB(uc=True) active le mode "Furtif" anti-Cloudflare
-    # headless=False ouvre une vraie fenêtre. C'est MIEUX pour tromper Cloudflare.
-    with SB(uc=True, headless=False) as sb:
+    # headless=False sur Windows pour mieux tromper Cloudflare, True en production (Docker)
+    headless = sys.platform != "win32"
+    with SB(uc=True, headless=headless) as sb:
         
         for num_page in range(1, max_pages + 1):
             if num_page == 1:
@@ -67,18 +69,38 @@ def scrape_concerts_metal(
                 
                 location_div = concert.find('div', attrs={'itemprop': 'location'})
                 venue_meta = location_div.find('meta', attrs={'itemprop': 'name'}) if location_div else None
-                venue = venue_meta['content'] if venue_meta else "Inconnu"
+                venue = venue_meta['content'] if venue_meta else None
+
+                # Prix depuis schema.org Offer
+                prix = None
+                offer_div = concert.find(attrs={'itemtype': 'https://schema.org/Offer'})
+                if not offer_div:
+                    offer_div = concert.find(attrs={'itemtype': 'http://schema.org/Offer'})
+                if offer_div:
+                    price_meta = offer_div.find('meta', attrs={'itemprop': 'price'})
+                    currency_meta = offer_div.find('meta', attrs={'itemprop': 'priceCurrency'})
+                    if price_meta and price_meta.get('content'):
+                        currency = currency_meta['content'] if currency_meta else 'EUR'
+                        prix = f"{price_meta['content']} {currency}"
+                # Fallback : texte contenant "€" ou "euros" dans la card
+                if not prix:
+                    card_text = concert.get_text(" ", strip=True)
+                    m = re.search(r'(\d+(?:[.,]\d+)?)\s*[€]', card_text)
+                    if m:
+                        prix = f"{m.group(1)} EUR"
                 
                 genres_trouves = []
                 for li in concert.find_all('li'):
-                    a_tag = li.find('a') 
+                    a_tag = li.find('a')
                     if a_tag:
                         nom_groupe = a_tag.text
                         texte_complet = li.get_text(strip=True)
-                        sous_genre = texte_complet.replace(nom_groupe, '').strip()
-                        if sous_genre:
-                            genres_trouves.append(sous_genre)
-                
+                        sous_genre = texte_complet.replace(nom_groupe, '').strip().strip("()")
+                        for sg in sous_genre.split(","):
+                            sg = sg.strip().strip("()")
+                            if sg:
+                                genres_trouves.append(sg)
+
                 genre_final = list(set(genres_trouves)) if genres_trouves else ["Metal"]
                 
                 detail_link = concert.find('a', string=lambda text: text and "Voir le détail" in text)
@@ -92,7 +114,9 @@ def scrape_concerts_metal(
                     "date": date_iso,
                     "city": city,
                     "lieu": venue,
-                    "genre": genre_final, 
+                    "lieu_nom": venue,
+                    "prix": prix,
+                    "genre": genre_final,
                     "source_url": source_url_event,
                     "source_id": source_id,
                     "source": source_id,

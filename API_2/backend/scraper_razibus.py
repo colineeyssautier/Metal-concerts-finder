@@ -39,7 +39,6 @@ def scrape_razibus_page(url, source_id="razibus"):
 
             # Résolution URL relative → absolue
             if detail_url and detail_url.startswith("/"):
-                import re
                 base_match = re.match(r"https?://[^/]+", str(response.url))
                 detail_url = (base_match.group(0) if base_match else "") + detail_url
 

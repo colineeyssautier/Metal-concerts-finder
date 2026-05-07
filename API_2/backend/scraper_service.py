@@ -129,7 +129,10 @@ class ScraperService:
 
         genre_value = concert.get("genre")
         if not genre_value:
-            genre_value = []
+            # Si la source est métal-spécialisée, on propage ses genre_hints comme genre par défaut
+            # pour éviter que le filtre métal rejette des concerts faute de tags
+            raw_hints = source.get("genre_hints")
+            genre_value = raw_hints if isinstance(raw_hints, list) and raw_hints else []
         elif isinstance(genre_value, str):
             genre_value = [genre_value]
 
@@ -147,6 +150,11 @@ class ScraperService:
         venue = concert.get("lieu") or concert.get("venue") or concert.get("address")
         if venue:
             normalized["lieu"] = venue
+            normalized["lieu_nom"] = venue
+
+        prix = concert.get("prix") or concert.get("price")
+        if prix:
+            normalized["prix"] = str(prix)
 
         if concert.get("lieu_lat") is not None and concert.get("lieu_lon") is not None:
             normalized["lieu_lat"] = concert.get("lieu_lat")
@@ -335,7 +343,7 @@ class ScraperService:
                         "groupe": item.get("groupe") or item.get("name") or "Unknown",
                         "ville": item.get("ville") or self._infer_city_from_source(source),
                         "date": item.get("date") or item.get("date_brute") or "2026-06-01T20:00:00",
-                        "genre": [item.get("genre")] if isinstance(item.get("genre"), str) else (item.get("genre") or ["metal"]),
+                        "genre": [item.get("genre")] if isinstance(item.get("genre"), str) else (item.get("genre") or []),
                         "lieu": item.get("lieu") or source_name,
                         "source_url": item.get("source_url") or url,
                     }

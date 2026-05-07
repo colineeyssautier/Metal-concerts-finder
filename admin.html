@@ -12,9 +12,21 @@
         }
     </script>
     <style>
-        body { background: #1a1a1a; color: white; font-family: Arial; padding: 20px; }
-        input, select { width: 100%; padding: 10px; margin: 10px 0; background: #2a2a2a; color: white; border: 1px solid #444; }
-        button { background: #8B0000; color: white; padding: 15px; border: none; cursor: pointer; width: 100%; }
+        body { background: #1a1a1a; color: white; font-family: Arial; padding: 20px; max-width: 800px; margin: 0 auto; }
+        input, select { width: 100%; padding: 10px; margin: 10px 0; background: #2a2a2a; color: white; border: 1px solid #444; box-sizing: border-box; }
+        button { background: #8B0000; color: white; padding: 12px 20px; border: none; cursor: pointer; }
+        button:hover { background: #a30000; }
+        hr { border-color: #333; margin: 30px 0; }
+        .submission-card { background: #222; border: 1px solid #444; padding: 14px; margin: 10px 0; border-radius: 6px; }
+        .submission-card h3 { margin: 0 0 6px; color: #ff4d4d; font-size: 1rem; }
+        .submission-card p { margin: 3px 0; font-size: 0.85rem; color: #ccc; }
+        .sub-actions { margin-top: 10px; display: flex; gap: 10px; }
+        .sub-actions button { padding: 8px 16px; font-size: 0.85rem; }
+        .btn-approve { background: #1a5c1a; }
+        .btn-approve:hover { background: #267326; }
+        .btn-reject  { background: #5c1a1a; }
+        .btn-reject:hover  { background: #7a2020; }
+        #sub-status { margin: 14px 0; color: #7ecf7e; }
     </style>
 </head>
 <body>
@@ -35,7 +47,14 @@
     </form>
     
     <div id="result"></div>
-    
+
+    <hr>
+    <h2>📋 Pending submissions</h2>
+    <p style="color:#aaa; font-size:0.85rem;">Enter your API key above, then click "Load submissions".</p>
+    <button onclick="loadSubmissions()" style="width:auto; margin-bottom:12px;">🔄 Load submissions</button>
+    <div id="sub-status"></div>
+    <div id="submissions-list"></div>
+
     <script>
     document.getElementById('admin-form').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -69,6 +88,68 @@
             document.getElementById('result').innerHTML = `<p style="color:red">❌ Erreur : ${errorData.detail || 'Clé API invalide'}</p>`;
         }
     });
+
+    const API = 'https://metal-finder-api.fly.dev';
+
+    function getKey() {
+        return document.getElementById('api-key').value;
+    }
+
+    async function loadSubmissions() {
+        const key = getKey();
+        if (!key) { alert('Enter your API key first.'); return; }
+        document.getElementById('sub-status').textContent = 'Loading…';
+        try {
+            const resp = await fetch(`${API}/api/admin/submissions?status=pending`, {
+                headers: { 'x-api-key': key }
+            });
+            if (!resp.ok) { document.getElementById('sub-status').textContent = '❌ Auth failed.'; return; }
+            const subs = await resp.json();
+            document.getElementById('sub-status').textContent = `${subs.length} pending submission(s)`;
+            renderSubmissions(subs);
+        } catch (e) {
+            document.getElementById('sub-status').textContent = '❌ Network error.';
+        }
+    }
+
+    function renderSubmissions(subs) {
+        const container = document.getElementById('submissions-list');
+        if (!subs.length) { container.innerHTML = '<p style="color:#888">No pending submissions.</p>'; return; }
+        container.innerHTML = subs.map(s => `
+            <div class="submission-card" id="sub-${s.id}">
+                <h3>🎸 ${escHtml(s.groupe_nom)} — ${escHtml(s.subgenre)}</h3>
+                <p>📍 ${escHtml(s.lieu_ville)}${s.lieu_nom ? ' @ ' + escHtml(s.lieu_nom) : ''}</p>
+                <p>🗓️ ${new Date(s.date_concert).toLocaleString()}</p>
+                <p>📧 ${escHtml(s.contact_email)}</p>
+                ${s.source_url ? `<p>🔗 <a href="${escHtml(s.source_url)}" target="_blank" rel="noopener" style="color:#f47">${escHtml(s.source_url)}</a></p>` : ''}
+                <p style="color:#555; font-size:0.75rem;">Submitted: ${new Date(s.submitted_at).toLocaleString()}</p>
+                <div class="sub-actions">
+                    <button class="btn-approve" onclick="actSubmission(${s.id}, 'approve')">✅ Approve</button>
+                    <button class="btn-reject"  onclick="actSubmission(${s.id}, 'reject')">❌ Reject</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function escHtml(str) {
+        return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    async function actSubmission(id, action) {
+        const key = getKey();
+        const resp = await fetch(`${API}/api/admin/submissions/${id}/${action}`, {
+            method: 'POST',
+            headers: { 'x-api-key': key }
+        });
+        const data = await resp.json();
+        const card = document.getElementById(`sub-${id}`);
+        if (resp.ok) {
+            card.style.opacity = '0.4';
+            card.querySelector('.sub-actions').innerHTML = `<span style="color:#7ecf7e">${action === 'approve' ? '✅ Approved' : '❌ Rejected'}</span>`;
+        } else {
+            alert('Error: ' + (data.detail || 'Unknown error'));
+        }
+    }
 </script>
 </body>
 </html>

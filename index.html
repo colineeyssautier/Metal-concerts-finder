@@ -5,17 +5,93 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://metal-finder-api.fly.dev; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests; block-all-mixed-content" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; connect-src 'self' https://metal-finder-api.fly.dev https://e-cdns-images.dzcdn.net; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests; block-all-mixed-content" />
   <title>Metal Concerts</title>
   <script>
     if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
       window.location.replace(`https://${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}`);
     }
   </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500&display=swap" rel="stylesheet">
   <link href="style.css" rel="stylesheet" />
 </head>
 
 <body>
+
+  <!-- Bouton flottant soumission -->
+  <button id="submit-concert-btn" aria-label="Submit a concert">🎸 Submit a concert</button>
+
+  <!-- Modal soumission -->
+  <div id="submit-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-box">
+      <button class="modal-close" id="modal-close-btn" aria-label="Close">&times;</button>
+      <h2 id="modal-title">🤘 Submit your metal concert</h2>
+      <p class="modal-desc">Playing a metal show in France? Let the community know. All submissions are reviewed before publication.</p>
+
+      <form id="submit-form" novalidate>
+        <!-- Honeypot : invisible, ne jamais remplir -->
+        <input type="text" name="website" id="hp-website" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+        <div class="modal-field">
+          <label for="s-groupe">Band name <span class="required">*</span></label>
+          <input type="text" id="s-groupe" name="groupe_nom" required maxlength="120" placeholder="e.g. Gojira">
+        </div>
+        <div class="modal-field">
+          <label for="s-subgenre">Metal subgenre <span class="required">*</span></label>
+          <select id="s-subgenre" name="subgenre" required>
+            <option value="">— Select a subgenre —</option>
+            <option value="metal">Metal (general)</option>
+            <option value="metalcore">Metalcore</option>
+            <option value="deathcore">Deathcore</option>
+            <option value="hardcore">Hardcore</option>
+            <option value="djent">Djent</option>
+            <option value="death-metal">Death Metal</option>
+            <option value="black-metal">Black Metal</option>
+            <option value="thrash-metal">Thrash Metal</option>
+            <option value="doom-metal">Doom Metal</option>
+            <option value="progressive-metal">Progressive Metal</option>
+            <option value="power-metal">Power Metal</option>
+            <option value="nu-metal">Nu Metal</option>
+            <option value="alternative-metal">Alternative Metal</option>
+            <option value="heavy-metal">Heavy Metal</option>
+            <option value="symphonic-metal">Symphonic Metal</option>
+            <option value="industrial-metal">Industrial Metal</option>
+            <option value="melodic-death-metal">Melodic Death Metal</option>
+            <option value="folk-metal">Folk Metal</option>
+            <option value="grindcore">Grindcore</option>
+            <option value="hard-rock">Hard Rock / Heavy Rock</option>
+          </select>
+        </div>
+        <div class="modal-field">
+          <label for="s-date">Date &amp; time <span class="required">*</span></label>
+          <input type="datetime-local" id="s-date" name="date_concert" required>
+        </div>
+        <div class="modal-field">
+          <label for="s-ville">City (France) <span class="required">*</span></label>
+          <input type="text" id="s-ville" name="lieu_ville" required maxlength="100" placeholder="e.g. Paris">
+        </div>
+        <div class="modal-field">
+          <label for="s-lieu">Venue name</label>
+          <input type="text" id="s-lieu" name="lieu_nom" maxlength="120" placeholder="e.g. Le Bataclan">
+        </div>
+        <div class="modal-field">
+          <label for="s-url">Ticket / event link</label>
+          <input type="url" id="s-url" name="source_url" maxlength="300" placeholder="https://...">
+        </div>
+        <div class="modal-field">
+          <label for="s-email">Your contact email <span class="required">*</span></label>
+          <input type="email" id="s-email" name="contact_email" required maxlength="200" placeholder="venue@example.com">
+        </div>
+
+        <div id="submit-feedback" class="modal-feedback" hidden></div>
+        <button type="submit" class="modal-submit-btn" id="modal-submit-btn">Submit for review</button>
+      </form>
+    </div>
+  </div>
+
   <main>
     <section class="hero-section">
       <div class="content-shell">
@@ -51,7 +127,7 @@
                 </svg>
                 <span>Localisation</span>
               </label>
-              <input type="text" id="localisation" name="localisation" placeholder="City, region or country">
+              <input type="text" id="localisation" name="localisation" placeholder="City">
             </div>
 
             <div class="field">
@@ -82,6 +158,8 @@
                 <option value="melodic-death-metal">Melodic Death Metal</option>
                 <option value="folk-metal">Folk Metal</option>
                 <option value="grindcore">Grindcore</option>
+                <option value="hardcore">Hardcore / Post-Hardcore</option>
+                <option value="alternative-metal">Alternative Metal</option>
               </select>
             </div>
 
@@ -116,7 +194,7 @@
         </div>
       </div>
     </section>
-    <script src="app.js?v=20260410-1"></script>
+    <script src="app.js?v=20260507-1"></script>
 </body>
 
 </html>
