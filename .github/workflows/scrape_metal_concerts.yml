@@ -28,4 +28,4 @@ jobs:
           METAL_API_KEY: ${{ secrets.METAL_API_KEY }}
           API_URL: https://metal-finder-api.fly.dev
           MAX_PAGES: '60'
-        run: python github_scraper.py
+        run: python ci_scraper.py

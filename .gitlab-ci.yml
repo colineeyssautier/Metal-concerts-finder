@@ -1,0 +1,13 @@
+scrape-concerts-metal:
+  image: python:3.11
+  stage: .pre
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"   # Manual trigger from GitLab UI
+  script:
+    - pip install seleniumbase beautifulsoup4 requests
+    - cd API_2/backend
+    - python ci_scraper.py
+  variables:
+    API_URL: "https://metal-finder-api.fly.dev"
+    MAX_PAGES: "60"
