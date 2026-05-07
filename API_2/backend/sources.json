@@ -395,9 +395,10 @@
         "name": "Le Molotov (Marseille)",
         "url": "https://lemolotov.com/agenda/",
         "parser_type": "universel",
-        "is_active": false,
+        "is_active": true,
         "priority": 8,
         "country": "FR",
+        "city": "Marseille",
         "strict_metal_filter": true,
         "description": "Lieu central punk/hardcore/metal marseillais",
         "selectors": [
@@ -405,7 +406,8 @@
             ".event",
             ".agenda-item",
             ".concert"
-        ]
+        ],
+        "genre_hints": ["metal", "hardcore", "punk", "death", "black"]
     },
     {
         "id": "jas-rod-pennes-mirabeau",
@@ -423,11 +425,13 @@
         "name": "L'Espace Julien (Marseille)",
         "url": "https://espace-julien.com/agenda?search=&category=45&ssks_datepicker_start_date_max=&location=All&ssks_datepicker_start_date_min=now%20-3%20hours&ssks_datepicker_end_date_min=now%20-3%20hours",
         "parser_type": "universel",
-        "is_active": false,
+        "is_active": true,
         "priority": 8,
         "country": "FR",
+        "city": "Marseille",
         "strict_metal_filter": true,
-        "description": "Salle marseillaise reguliere sur les tournees metal"
+        "description": "Salle marseillaise reguliere sur les tournees metal",
+        "genre_hints": ["metal", "rock", "hardcore"]
     },
     {
         "id": "le-moulin-marseille",
@@ -462,25 +466,28 @@
         "name": "Le Transbordeur (Lyon)",
         "url": "https://www.transbordeur.fr/agenda/",
         "parser_type": "universel",
-        "is_active": false,
+        "is_active": true,
         "priority": 8,
         "country": "FR",
+        "city": "Lyon",
         "strict_metal_filter": false,
         "description": "Grande salle lyonnaise pour tournees metal",
         "selectors": [
             ".Events__cover",
             "article",
             "[itemscope][itemtype*=\"Event\"]"
-        ]
+        ],
+        "genre_hints": ["metal", "rock", "hardcore"]
     },
     {
         "id": "ninkasi-gerland-kao-lyon",
         "name": "Ninkasi Gerland / Kao (Lyon)",
         "url": "https://www.ninkasi.fr/agenda/",
         "parser_type": "universel",
-        "is_active": false,
+        "is_active": true,
         "priority": 7,
         "country": "FR",
+        "city": "Lyon",
         "strict_metal_filter": false,
         "description": "Lieu lyonnais actif sur les tournees rock/metal",
         "selectors": [
@@ -618,8 +625,10 @@
         "is_active": true,
         "priority": 8,
         "country": "FR",
+        "city": "Montpellier",
         "strict_metal_filter": true,
-        "description": "QG punk/metal authentique de la region montpellieraine"
+        "description": "QG punk/metal authentique de la region montpellieraine",
+        "genre_hints": ["metal", "hardcore", "punk", "death", "black", "thrash"]
     },
     {
         "id": "rockstore-montpellier",
@@ -629,6 +638,7 @@
         "is_active": true,
         "priority": 7,
         "country": "FR",
+        "city": "Montpellier",
         "strict_metal_filter": false,
         "description": "Salle historique des tournees rock/metal",
         "selectors": [
@@ -636,7 +646,8 @@
             ".agenda-card",
             "article",
             ".post"
-        ]
+        ],
+        "genre_hints": ["metal", "rock", "hardcore"]
     },
     {
         "id": "black-sheep-montpellier",
@@ -668,6 +679,7 @@
         "is_active": true,
         "priority": 8,
         "country": "FR",
+        "city": "Strasbourg",
         "strict_metal_filter": false,
         "description": "Salle legendaire de l'est pour tournees metal",
         "selectors": [
@@ -675,7 +687,8 @@
             ".event",
             ".agenda-item",
             ".concert-item"
-        ]
+        ],
+        "genre_hints": ["metal", "rock", "hardcore"]
     },
     {
         "id": "molodoi-strasbourg",
@@ -715,9 +728,10 @@
         "name": "Rock School Barbey (Bordeaux)",
         "url": "https://www.rockschool-barbey.com/agenda/",
         "parser_type": "universel",
-        "is_active": false,
+        "is_active": true,
         "priority": 8,
         "country": "FR",
+        "city": "Bordeaux",
         "strict_metal_filter": false,
         "description": "Institution bordelaise des grandes tournees metal",
         "selectors": [
@@ -725,18 +739,21 @@
             ".event",
             ".tribe-events-calendar-list__event-row",
             ".post"
-        ]
+        ],
+        "genre_hints": ["metal", "rock", "hardcore"]
     },
     {
         "id": "krakatoa-merignac",
         "name": "Le Krakatoa (Merignac)",
         "url": "https://krakatoa.org/agenda/",
         "parser_type": "universel",
-        "is_active": false,
+        "is_active": true,
         "priority": 7,
         "country": "FR",
+        "city": "Bordeaux",
         "strict_metal_filter": false,
-        "description": "Grande salle bordelaise pour affiches metal/rock"
+        "description": "Grande salle bordelaise pour affiches metal/rock",
+        "genre_hints": ["metal", "rock", "hardcore"]
     },
     {
         "id": "le-salem-le-haillan",
@@ -1185,7 +1202,7 @@
         "name": "Concerts Metal",
         "url": "https://www.concerts-metal.com/next_fr.html",
         "parser_type": "metal_concerts",
-        "is_active": true,
+        "is_active": false,
         "priority": 8,
         "country": "FR",
         "strict_metal_filter": true,

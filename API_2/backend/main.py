@@ -498,10 +498,42 @@ async def manual_scraping_trigger(x_api_key: Optional[str] = Header(None)):
 
     # Exécution non bloquante via asyncio/threadpool, sans thread daemon manuel.
     launch_background_task(run_scraper_service_in_background())
-    
+
     return {
         "status": "triggered",
         "message": "Scraping des sources configurées lancé. Consultez les logs du serveur pour suivre la progression."
+    }
+
+
+@app.post("/api/internal/ingest-concerts")
+async def ingest_concerts_internal(
+    concerts: List[dict],
+    x_api_key: Optional[str] = Header(None),
+):
+    """Endpoint interne : reçoit des concerts scrapés (ex: GitHub Actions) et les insère en base."""
+    check_api_key(x_api_key)
+
+    if not concerts:
+        return {"status": "ok", "total": 0, "inserted": 0}
+
+    def run_ingest():
+        from ai_agent import insert_future_concerts
+        return insert_future_concerts(
+            concerts,
+            metrics_extra={
+                "mode": "github_actions_ingest",
+                "source_id": concerts[0].get("source_id", "metal-concerts-fr") if concerts else "metal-concerts-fr",
+                "raw_found": len(concerts),
+                "sources_count": 1,
+            },
+            persist_metrics=True,
+        )
+
+    metrics = await asyncio.to_thread(run_ingest)
+    return {
+        "status": "ok",
+        "total": len(concerts),
+        "inserted": metrics.get("inserted", 0),
     }
 
 
