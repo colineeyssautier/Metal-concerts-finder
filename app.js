@@ -1,6 +1,7 @@
 const searchForm = document.getElementById('search-form');
 const resultsContainer = document.getElementById('results-container');
 const upcomingContainer = document.getElementById('upcoming-concerts-container');
+const upcomingSection = document.getElementById('upcoming-section');
 const API_BASE_URL = 'https://metal-finder-api.fly.dev';
 const DEFAULT_LOCATION_RADIUS_KM = 30;
 const NEARBY_RESULTS_LIMIT = 5;
@@ -18,6 +19,18 @@ function showResultsHeader(show) {
     } else if (header) {
         header.remove();
     }
+}
+
+function showErrorMessage(message) {
+    let statusEl = document.getElementById('results-status');
+    if (!statusEl) {
+        statusEl = document.createElement('div');
+        statusEl.id = 'results-status';
+        resultsContainer.parentNode.insertBefore(statusEl, resultsContainer);
+    }
+    statusEl.innerHTML = '';
+    statusEl.style.cssText = 'text-align:center; color:#ff0000; background-color:#000000; padding:15px; border-radius:5px; margin-bottom:12px; font-weight:bold; font-size:1.1rem;';
+    statusEl.textContent = message;
 }
 
 function formatGenres(genres) {
@@ -99,29 +112,37 @@ function createResultsSection(title, concerts, options = {}) {
     return section;
 }
 
-function renderDateInfo(date, totalConcerts) {
-    if (!date) {
+function renderDateInfo(dateFrom, dateTo, totalConcerts) {
+    if (!dateFrom && !dateTo) {
         return null;
     }
 
-    const dateObj = new Date(date);
-    const endDate = new Date(dateObj);
-    endDate.setMonth(endDate.getMonth() + 3);
+    let fromStr = 'any date';
+    let toStr = 'any date';
+    
+    if (dateFrom) {
+        const fromObj = new Date(dateFrom);
+        fromStr = fromObj.toLocaleDateString();
+    }
+    if (dateTo) {
+        const toObj = new Date(dateTo);
+        toStr = toObj.toLocaleDateString();
+    }
 
     const infoDiv = document.createElement('div');
     infoDiv.className = 'search-info-banner';
     infoDiv.innerHTML = `
         <p style="margin: 0; font-size: 1.1rem;">
-            📅 Showing ${totalConcerts} concerts from ${dateObj.toLocaleDateString()} to ${endDate.toLocaleDateString()}
+            📅 Showing ${totalConcerts} concerts from ${fromStr} to ${toStr}
         </p>
     `;
     return infoDiv;
 }
 
-function renderStandardResults(concerts, date) {
+function renderStandardResults(concerts, dateFrom, dateTo) {
     resultsContainer.innerHTML = '';
 
-    const infoDiv = renderDateInfo(date, concerts.length);
+    const infoDiv = renderDateInfo(dateFrom, dateTo, concerts.length);
     if (infoDiv) {
         resultsContainer.appendChild(infoDiv);
     }
@@ -132,12 +153,31 @@ function renderStandardResults(concerts, date) {
         grid.appendChild(createConcertCard(concert));
     });
     resultsContainer.appendChild(grid);
+
+    // Add reset button at the bottom
+    const resetBtn = document.createElement('button');
+    resetBtn.textContent = 'Redéfinir la recherche';
+    resetBtn.className = 'search-button';
+    resetBtn.style.cssText = 'margin-top: 30px; display: block; margin-left: auto; margin-right: auto;';
+    resetBtn.addEventListener('click', () => {
+        searchForm.reset();
+        resultsContainer.innerHTML = '';
+        if (upcomingSection) upcomingSection.style.display = '';
+        upcomingContainer.style.display = '';
+        const upcomingBanner = document.querySelector('.upcoming-banner');
+        if (upcomingBanner) upcomingBanner.style.display = '';
+        showResultsHeader(false);
+        const statusEl = document.getElementById('results-status');
+        if (statusEl) statusEl.textContent = '';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    resultsContainer.appendChild(resetBtn);
 }
 
-function renderSplitResults(generalConcerts, nearbyConcerts, date) {
+function renderSplitResults(generalConcerts, nearbyConcerts, dateFrom, dateTo) {
     resultsContainer.innerHTML = '';
 
-    const infoDiv = renderDateInfo(date, generalConcerts.length);
+    const infoDiv = renderDateInfo(dateFrom, dateTo, generalConcerts.length);
     if (infoDiv) {
         resultsContainer.appendChild(infoDiv);
     }
@@ -163,14 +203,32 @@ function renderSplitResults(generalConcerts, nearbyConcerts, date) {
             createResultsSection('Résultats généraux', remainingGeneralConcerts)
         );
     }
-}
+    // Add reset button at the bottom
+    const resetBtn = document.createElement('button');
+    resetBtn.textContent = 'Redéfinir la recherche';
+    resetBtn.className = 'search-button';
+    resetBtn.style.cssText = 'margin-top: 30px; display: block; margin-left: auto; margin-right: auto;';
+    resetBtn.addEventListener('click', () => {
+        searchForm.reset();
+        resultsContainer.innerHTML = '';
+        if (upcomingSection) upcomingSection.style.display = '';
+        upcomingContainer.style.display = '';
+        const upcomingBanner = document.querySelector('.upcoming-banner');
+        if (upcomingBanner) upcomingBanner.style.display = '';
+        showResultsHeader(false);
+        const statusEl = document.getElementById('results-status');
+        if (statusEl) statusEl.textContent = '';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    resultsContainer.appendChild(resetBtn);}
 
-function buildSearchUrl({ groupeNom, subgenre, date, ville, lat, lon, radiusKm, sortByDistance = false, limit }) {
+function buildSearchUrl({ groupeNom, subgenre, dateFrom, dateTo, ville, lat, lon, radiusKm, sortByDistance = false, limit }) {
     const url = new URL(`${API_BASE_URL}/api/concerts/search`);
 
     if (groupeNom) url.searchParams.append('groupe_nom', groupeNom);
     if (subgenre) url.searchParams.append('subgenre', subgenre);
-    if (date) url.searchParams.append('date', date);
+    if (dateFrom) url.searchParams.append('date_from', dateFrom);
+    if (dateTo) url.searchParams.append('date_to', dateTo);
     if (ville) url.searchParams.append('ville', ville);
     if (lat !== undefined && lon !== undefined) {
         url.searchParams.append('lat', lat);
@@ -317,7 +375,15 @@ window.addEventListener('DOMContentLoaded', () => {
 
 searchForm.addEventListener('submit', async function(event) {
     event.preventDefault(); 
-    // Show a small status message while searching, but keep previous results visible
+    
+    // Clear previous search results and hide upcoming concerts
+    resultsContainer.innerHTML = '';
+    if (upcomingSection) upcomingSection.style.display = 'none';
+    upcomingContainer.style.display = 'none';
+    const upcomingBanner = document.querySelector('.upcoming-banner');
+    if (upcomingBanner) upcomingBanner.style.display = 'none';
+    
+    // Show a small status message while searching
     let statusEl = document.getElementById('results-status');
     if (!statusEl) {
         statusEl = document.createElement('div');
@@ -331,60 +397,63 @@ searchForm.addEventListener('submit', async function(event) {
 
     const groupeNom = (document.getElementById('search-bar') ? document.getElementById('search-bar').value : '') || (document.getElementById('band') ? document.getElementById('band').value : '');
     const subgenre = document.getElementById('subgenre').value;
-    const date = document.getElementById('date').value;
+    const dateFrom = document.getElementById('date-from').value;
+    const dateTo = document.getElementById('date-to').value;
     const ville = document.getElementById('localisation').value.trim();
 
     try {
         if (ville) {
-            let searchUrl = buildSearchUrl({ groupeNom, subgenre, date });
+            let searchUrl = buildSearchUrl({ groupeNom, subgenre, dateFrom, dateTo });
 
             try {
                 const geoData = await geocodeCity(ville);
                 searchUrl = buildSearchUrl({
                     groupeNom,
                     subgenre,
-                    date,
+                    dateFrom,
+                    dateTo,
                     lat: geoData.latitude,
                     lon: geoData.longitude,
                     radiusKm: DEFAULT_LOCATION_RADIUS_KM
                 });
             } catch (error) {
                 console.error('Erreur de géocodage:', error);
-                searchUrl = buildSearchUrl({ groupeNom, subgenre, date, ville });
+                searchUrl = buildSearchUrl({ groupeNom, subgenre, dateFrom, dateTo, ville });
             }
             const concerts = await fetchConcerts(searchUrl);
             if (statusEl) statusEl.textContent = '';
 
             if (concerts.length === 0) {
                 showResultsHeader(false);
-                statusEl.textContent = 'No concerts found. Try another search!';
+                showErrorMessage('No concerts found. Try another search!');
                 return;
             }
 
             showResultsHeader(true);
-            renderStandardResults(concerts, date);
+            renderStandardResults(concerts, dateFrom, dateTo);
             return;
         }
 
-        const generalSearchUrl = buildSearchUrl({ groupeNom, subgenre, date });
+        const generalSearchUrl = buildSearchUrl({ groupeNom, subgenre, dateFrom, dateTo });
         const generalConcerts = await fetchConcerts(generalSearchUrl);
         if (statusEl) statusEl.textContent = '';
 
         if (generalConcerts.length === 0) {
             showResultsHeader(false);
-            statusEl.textContent = 'No concerts found. Try another search!';
+            showErrorMessage('No concerts found. Try another search!');
             return;
         }
 
         showResultsHeader(true);
-        renderStandardResults(generalConcerts, date);
+        renderStandardResults(generalConcerts, dateFrom, dateTo);
 
         try {
             const position = await getCurrentPositionWithTimeout();
             const nearbySearchUrl = buildSearchUrl({
                 groupeNom,
                 subgenre,
-                date,
+                dateFrom,
+                dateTo,
                 lat: position.lat,
                 lon: position.lon,
                 sortByDistance: true,
@@ -393,7 +462,7 @@ searchForm.addEventListener('submit', async function(event) {
 
             const nearbyConcerts = await fetchConcerts(nearbySearchUrl);
             if (nearbyConcerts.length > 0) {
-                renderSplitResults(generalConcerts, nearbyConcerts, date);
+                renderSplitResults(generalConcerts, nearbyConcerts, dateFrom, dateTo);
             }
         } catch (error) {
             console.info('Geolocation unavailable or refused:', error);
@@ -405,4 +474,28 @@ searchForm.addEventListener('submit', async function(event) {
         showResultsHeader(false);
         if (statusEl) statusEl.textContent = 'Unable to load search results right now.';
     }
+});
+
+// Trigger search on Enter key in any input field
+searchForm.addEventListener('keypress', function(event) {
+    if (event.key === 'Enter') {
+        const activeElement = event.target;
+        // Don't trigger on reset button
+        if (!activeElement.classList.contains('search-button') || activeElement.type !== 'reset') {
+            event.preventDefault();
+            searchForm.dispatchEvent(new Event('submit'));
+        }
+    }
+});
+
+// Restore upcoming concerts when form is reset
+searchForm.addEventListener('reset', function() {
+    resultsContainer.innerHTML = '';
+    if (upcomingSection) upcomingSection.style.display = '';
+    upcomingContainer.style.display = '';
+    const upcomingBanner = document.querySelector('.upcoming-banner');
+    if (upcomingBanner) upcomingBanner.style.display = '';
+    showResultsHeader(false);
+    const statusEl = document.getElementById('results-status');
+    if (statusEl) statusEl.textContent = '';
 });

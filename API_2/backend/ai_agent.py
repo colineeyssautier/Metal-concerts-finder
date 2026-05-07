@@ -51,6 +51,21 @@ SONGKICK_FRANCE_TARGETS = [
     {"city": "Toulouse", "url": "https://www.songkick.com/metro-areas/28930-france-toulouse"},
 ]
 
+# Ciblage explicite pour augmenter le volume utile sans ouvrir trop large.
+EXTRA_ACCEPTED_GENRE_TOKENS = {
+    "hard rock",
+    "hardrock",
+    "heavy rock",
+    "heavy psych",
+}
+
+EXTRA_ACCEPTED_TRIBUTE_ARTISTS = {
+    "slipknot",
+    "system of a down",
+    "soad",
+    "machine head",
+}
+
 
 def parse_concert_datetime(date_value):
     """Parse plusieurs formats de date et retourne un datetime valide ou None."""
@@ -83,10 +98,41 @@ def _normalize_genre_values(raw_value):
     return [normalized] if normalized else []
 
 
+def _split_genre_tokens(genre_values):
+    tokens = []
+    for value in genre_values:
+        normalized = str(value or "").strip().lower()
+        if not normalized:
+            continue
+        parts = [part.strip() for part in normalized.replace("|", ",").split(",") if part.strip()]
+        if parts:
+            tokens.extend(parts)
+        else:
+            tokens.append(normalized)
+    return tokens
+
+
 def _resolve_metal_genres(item):
     group_name = str(item.get("groupe") or item.get("groupe_nom") or "").strip()
     genre_values = _normalize_genre_values(item.get("genre") or item.get("subgenre"))
-    haystack = " ".join([group_name] + genre_values).lower().strip()
+    extra_context = [
+        str(item.get("description") or "").strip(),
+        str(item.get("summary") or "").strip(),
+        str(item.get("raw_text") or "").strip(),
+        str(item.get("source") or "").strip(),
+    ]
+    haystack_parts = [group_name] + genre_values + [value for value in extra_context if value]
+    haystack = " ".join(haystack_parts).lower().strip()
+    genre_tokens = _split_genre_tokens(genre_values)
+
+    if any(token in EXTRA_ACCEPTED_GENRE_TOKENS for token in genre_tokens):
+        return ["hard-rock"], True, "Matched targeted allowlist genre (hard/heavy rock)"
+
+    for token in genre_tokens:
+        if "tribute to" not in token:
+            continue
+        if any(artist in token for artist in EXTRA_ACCEPTED_TRIBUTE_ARTISTS):
+            return ["metal-tribute"], True, "Matched targeted allowlist tribute to a metal artist"
 
     detected = detecter_genre_metal(group_name or haystack, haystack)
     if detected:

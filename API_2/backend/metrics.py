@@ -74,6 +74,12 @@ def log_event(
     details: Optional[str] = None,
     latitude: Optional[float] = None,
     longitude: Optional[float] = None,
+    pipeline_stage: Optional[str] = None,
+    parser_type: Optional[str] = None,
+    rule_name: Optional[str] = None,
+    raw_text_excerpt: Optional[str] = None,
+    source_url: Optional[str] = None,
+    run_id: Optional[str] = None,
 ):
     """
     Enregistre un événement dans le log brut.
@@ -104,6 +110,12 @@ def log_event(
         "details": details,
         "latitude": latitude,
         "longitude": longitude,
+        "pipeline_stage": pipeline_stage,
+        "parser_type": parser_type,
+        "rule_name": rule_name,
+        "raw_text_excerpt": raw_text_excerpt,
+        "source_url": source_url,
+        "run_id": run_id,
     }
 
     with metrics_lock:
@@ -121,6 +133,7 @@ def log_concert_inserted(
     concert_date: str,
     latitude: float,
     longitude: float,
+    **extra_fields,
 ):
     """Enregistre un concert inséré avec succès."""
     log_event(
@@ -132,6 +145,7 @@ def log_concert_inserted(
         concert_date=concert_date,
         latitude=latitude,
         longitude=longitude,
+        **extra_fields,
     )
 
 
@@ -144,6 +158,7 @@ def log_concert_rejected(
     details: Optional[str] = None,
     latitude: Optional[float] = None,
     longitude: Optional[float] = None,
+    **extra_fields,
 ):
     """Enregistre un concert rejeté."""
     if rejection_code not in REJECTION_CODES:
@@ -161,20 +176,22 @@ def log_concert_rejected(
         details=details,
         latitude=latitude,
         longitude=longitude,
+        **extra_fields,
     )
 
 
-def log_concert_skipped(source: str, details: str):
+def log_concert_skipped(source: str, details: str, **extra_fields):
     """Enregistre un concert skippé (trouvé mais non traité)."""
     log_event(
         event_type="skipped",
         source=source,
         status="skipped",
         details=details,
+        **extra_fields,
     )
 
 
-def log_scraping_error(source: str, error: str, details: Optional[str] = None):
+def log_scraping_error(source: str, error: str, details: Optional[str] = None, **extra_fields):
     """Enregistre une erreur de scraping."""
     log_event(
         event_type="error",
@@ -182,6 +199,7 @@ def log_scraping_error(source: str, error: str, details: Optional[str] = None):
         status="failure",
         rejection_code="api_error",
         details=f"{error}. {details or ''}",
+        **extra_fields,
     )
 
 

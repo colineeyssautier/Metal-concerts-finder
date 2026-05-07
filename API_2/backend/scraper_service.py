@@ -14,11 +14,12 @@ Architecture :
 
 import json
 import logging
-import os
 import re
 import sys
+import uuid
 from datetime import datetime
-from typing import List, Dict, Optional, Set
+from pathlib import Path
+from typing import List, Dict, Optional, Set, Any
 from sqlalchemy.orm import Session
 
 try:
@@ -44,7 +45,6 @@ from parsers.parser_metal_concerts import scrape_concerts_metal
 from scraper_rss import universel as scrape_universel
 from parsers.parser_hellfest import scrape_hellfest
 
-SOURCES_FILE = os.path.join(os.path.dirname(__file__), "..", "sources.json")
 logger = logging.getLogger(__name__)
 
 
@@ -58,8 +58,9 @@ class ScraperService:
       • Insérer les concerts dans la BD
     """
 
-    def __init__(self, sources_file: str = SOURCES_FILE):
-        self.sources_file = sources_file
+    def __init__(self):
+        current_dir = Path(__file__).resolve().parent
+        self.sources_file = current_dir / "sources.json"
         self.sources = self._load_sources()
         self.stats = {
             "sources_processed": 0,
@@ -67,6 +68,7 @@ class ScraperService:
             "total_concerts_inserted": 0,
             "errors": [],
         }
+        self.last_parser_meta: Dict[str, Dict[str, Any]] = {}
 
     def _load_sources(self) -> List[Dict]:
         try:
@@ -78,8 +80,8 @@ class ScraperService:
                     f"Format invalide pour {self.sources_file}: racine JSON attendue de type list, reçu {type(data).__name__}."
                 )
 
-                print(f"📄 {len(data)} sources chargées depuis {os.path.basename(self.sources_file)}")
-                return data
+            print(f"📄 {len(data)} sources chargées depuis {self.sources_file.name}")
+            return data
 
         except FileNotFoundError:
             logger.critical(
@@ -127,7 +129,7 @@ class ScraperService:
 
         genre_value = concert.get("genre")
         if not genre_value:
-            genre_value = ["metal"]
+            genre_value = []
         elif isinstance(genre_value, str):
             genre_value = [genre_value]
 
@@ -191,6 +193,8 @@ class ScraperService:
         return "France"
 
     def run_scraping_cycle(self, skip_source_ids: Optional[Set[str]] = None) -> Dict:
+        run_id = f"run-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}"
+        self.last_parser_meta = {}
         
         active_sources = self.get_active_sources()
         if skip_source_ids:
@@ -208,6 +212,7 @@ class ScraperService:
         print(f"\n{'='*70}")
         print(f"🔄 SCRAPING CONFIG-DRIVEN CYCLE")
         print(f"{'='*70}")
+        print(f"🧪 Run ID: {run_id}")
         print(f"📡 {len(active_sources)} source(s) active(s) à scraper\n")
 
         cycle_concerts_found = 0
@@ -223,15 +228,30 @@ class ScraperService:
 
             try:
                 # Appel du parser approprié
-                raw_concerts = self._scrape_source(source)
+                raw_concerts = self._scrape_source(source, run_id=run_id)
                 raw_found = len(raw_concerts)
                 concerts = self._normalize_concerts(raw_concerts, source)
+                source_parser_meta = self.last_parser_meta.get(str(source_id), {})
+                parser_funnel = dict(source_parser_meta.get("parser_funnel") or {})
+                parser_samples = list(source_parser_meta.get("parser_rejection_samples") or [])
+                if raw_found and "normalized_ok" not in parser_funnel:
+                    parser_funnel["normalized_ok"] = len(concerts)
+                if raw_found and "missing_required_fields" not in parser_funnel:
+                    parser_funnel["missing_required_fields"] = max(raw_found - len(concerts), 0)
 
                 if concerts:
                     print(f"   ✅ {len(concerts)} concerts trouvés")
                     cycle_concerts_found += raw_found
                     try:
-                        inserted_count = self._insert_concerts(concerts, source=source, raw_found=raw_found)
+                        inserted_count = self._insert_concerts(
+                            concerts,
+                            source=source,
+                            raw_found=raw_found,
+                            run_id=run_id,
+                            parser_funnel=parser_funnel,
+                            parser_rejection_samples=parser_samples,
+                            parser_type=str(source.get("parser_type") or ""),
+                        )
                         cycle_concerts_inserted += inserted_count
                         print(f"   💾 {inserted_count} concerts sauvegardés")
                     except Exception as db_error:
@@ -267,7 +287,7 @@ class ScraperService:
 
         return self.stats
 
-    def _scrape_source(self, source: Dict) -> List[Dict]:
+    def _scrape_source(self, source: Dict, run_id: Optional[str] = None) -> List[Dict]:
         """
         Route vers le bon parser selon parser_type.
 
@@ -329,7 +349,7 @@ class ScraperService:
             return self._scrape_wordpress(url, source.get("id"))
 
         elif parser_type in ["rss_feed", "universel", "universal", "generic_html", "wix"]:
-            return self._scrape_rss(source)
+            return self._scrape_rss(source, run_id=run_id)
 
         elif parser_type == "setlist_fm":
             ville = self._infer_city_from_source(source)
@@ -416,7 +436,7 @@ class ScraperService:
                         print(f"      [ERROR] WordPress parser failed: {e}")
                         raise
 
-    def _scrape_rss(self, source: Dict) -> List[Dict]:
+    def _scrape_rss(self, source: Dict, run_id: Optional[str] = None) -> List[Dict]:
         """Route les sources atypiques vers le scraper universel de scraper_rss.py."""
         url = str(source.get("url") or "").strip()
         source_id = str(source.get("id") or "unknown").strip()
@@ -436,21 +456,36 @@ class ScraperService:
             print("      [WARN] URL manquante pour parser universel")
             return []
 
-        return scrape_universel(
+        events, parser_meta = scrape_universel(
             url=url,
             source_id=source_id,
             ville=ville,
             lieu=lieu,
             genre_hints=genre_hints,
             selectors=selectors,
+            strict_metal_filter=bool(source.get("strict_metal_filter")),
+            run_id=run_id,
+            parser_type=str(source.get("parser_type") or "universel"),
+            return_meta=True,
         )
+        self.last_parser_meta[source_id] = parser_meta or {}
+        return events
 
     def _scrape_setlistfm(self, url: str, source_id: str) -> List[Dict]:
         
         print(f"      ⚠️  Parser Setlist.fm pas yet implémenté")
         return []
 
-    def _insert_concerts(self, concerts: List[Dict], source: Optional[Dict] = None, raw_found: Optional[int] = None) -> int:
+    def _insert_concerts(
+        self,
+        concerts: List[Dict],
+        source: Optional[Dict] = None,
+        raw_found: Optional[int] = None,
+        run_id: Optional[str] = None,
+        parser_funnel: Optional[Dict] = None,
+        parser_rejection_samples: Optional[List] = None,
+        parser_type: Optional[str] = None,
+    ) -> int:
         
         db = SessionLocal()
         inserted_count = 0

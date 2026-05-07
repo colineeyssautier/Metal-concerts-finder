@@ -7,13 +7,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from scraper_rss import detecter_genre_metal
-
-
-HEADERS = {
-    "User-Agent": "MetalFinderBot/1.0 (+https://metal-finder.online - Contact: admin@metal-finder.online)",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
-}
+from ticket_finder import HEADERS, find_ticket_link
 
 DATE_PATTERNS = [
     re.compile(
@@ -104,29 +98,37 @@ def scrape_metalorgie_page(url: str) -> List[Dict]:
         response.raise_for_status()
         html = response.text
 
-    soup = BeautifulSoup(html, "html.parser")
-    concerts: List[Dict] = []
+        soup = BeautifulSoup(html, "html.parser")
+        concerts: List[Dict] = []
 
-    for item in soup.select("li.news__item"):
-        text = _normalize_whitespace(item.get_text(" ", strip=True))
-        if not _looks_like_metal_concert(text):
-            continue
+        for item in soup.select("li.news__item"):
+            text = _normalize_whitespace(item.get_text(" ", strip=True))
+            if not _looks_like_metal_concert(text):
+                continue
 
-        date_iso, city, venue = _extract_location(text)
-        groups = _extract_groups(item)
-        if not date_iso or not city or not groups:
-            continue
+            date_iso, city, venue = _extract_location(text)
+            groups = _extract_groups(item)
+            if not date_iso or not city or not groups:
+                continue
 
-        concerts.append(
-            {
-                "groupe": " + ".join(groups),
-                "ville": city,
-                "date": date_iso,
-                "genre": ["metal"],
-                "lieu": venue or "Metalorgie",
-                "source": "metalorgie-concerts",
-                "source_url": _extract_source_url(item, str(response.url)),
-            }
-        )
+            # Niveau 1 : URL de l'article Metalorgie
+            detail_url = _extract_source_url(item, str(response.url))
+
+            # Niveau 2 : chercher le lien de billetterie sur la fiche article
+            group_label = " + ".join(groups)
+            print(f"    [->] Deep scrape : {group_label} ({detail_url})")
+            ticket_url = find_ticket_link(detail_url, client=client, sleep_sec=1.0)
+
+            concerts.append(
+                {
+                    "groupe": group_label,
+                    "ville": city,
+                    "date": date_iso,
+                    "genre": ["metal"],
+                    "lieu": venue or "Metalorgie",
+                    "source": "metalorgie-concerts",
+                    "source_url": ticket_url,
+                }
+            )
 
     return concerts

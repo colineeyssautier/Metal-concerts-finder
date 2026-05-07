@@ -28,6 +28,8 @@ class ScrapingDiagnostic:
         self.counters: Dict[str, int] = {key: 0 for key in self.COUNTER_KEYS}
         self.counters["raw_found"] = max(int(raw_found or 0), 0)
         self.rejection_samples: List[Dict[str, Any]] = []
+        self.parser_funnel: Dict[str, int] = {}
+        self.parser_rejection_samples: List[Dict[str, Any]] = []
 
     def increment(self, key: str, amount: int = 1) -> None:
         if key not in self.counters:
@@ -62,6 +64,38 @@ class ScrapingDiagnostic:
             self.rejection_samples.pop(0)
         self.rejection_samples.append(sample)
 
+    def set_parser_funnel(self, funnel: Dict[str, Any]) -> None:
+        normalized: Dict[str, int] = {}
+        for key, value in (funnel or {}).items():
+            try:
+                normalized[str(key)] = int(value or 0)
+            except (TypeError, ValueError):
+                normalized[str(key)] = 0
+        self.parser_funnel = normalized
+
+    def add_parser_rejection_samples(self, samples: List[Dict[str, Any]]) -> None:
+        for sample in samples or []:
+            entry = deepcopy(sample) if isinstance(sample, dict) else {"raw_value": sample}
+            if len(self.parser_rejection_samples) >= self.sample_limit:
+                self.parser_rejection_samples.pop(0)
+            self.parser_rejection_samples.append(entry)
+
+    def _top_examples_by_bucket(self, samples: List[Dict[str, Any]], limit: int = 3) -> Dict[str, List[str]]:
+        grouped: Dict[str, List[str]] = {}
+        for sample in samples:
+            bucket = str(sample.get("_diagnostic_bucket") or sample.get("rule_name") or "other")
+            label = str(
+                sample.get("groupe")
+                or sample.get("groupe_nom")
+                or sample.get("name")
+                or sample.get("raw_text_excerpt")
+                or "unknown"
+            )
+            grouped.setdefault(bucket, [])
+            if len(grouped[bucket]) < limit:
+                grouped[bucket].append(label)
+        return grouped
+
     def _extract_artist(self, item: Dict[str, Any]) -> str:
         if not isinstance(item, dict):
             return "Unknown"
@@ -93,6 +127,29 @@ class ScrapingDiagnostic:
         return f"{self.BLOCKER_LABELS.get(top_key, top_key)} ({top_value})"
 
     def render_audit(self) -> str:
+        parser_funnel_line = ""
+        if self.parser_funnel:
+            ordered_keys = [
+                "fetched_ok",
+                "jsonld_candidates",
+                "html_candidates",
+                "noise_rejected",
+                "missing_required_fields",
+                "missing_date",
+                "no_event_signal_rejected",
+                "strict_metal_rejected",
+                "normalized_ok",
+            ]
+            chunks = []
+            for key in ordered_keys:
+                if key in self.parser_funnel:
+                    chunks.append(f"{key}={self.parser_funnel.get(key, 0)}")
+            if chunks:
+                parser_funnel_line = "Parser Funnel: " + " | ".join(chunks)
+
+        top_examples = self._top_examples_by_bucket(self.rejection_samples)
+        parser_examples = self._top_examples_by_bucket(self.parser_rejection_samples)
+
         return "\n".join(
             [
                 "--- AUDIT DE SESSION ---",
@@ -108,6 +165,23 @@ class ScrapingDiagnostic:
                     f"genre={self.counters['rejected_genre']} | "
                     f"duplicates={self.counters['duplicates']}"
                 ),
+                parser_funnel_line,
+                (
+                    "Top Examples (final): "
+                    + ", ".join(
+                        f"{bucket}: {values}" for bucket, values in list(top_examples.items())[:3]
+                    )
+                    if top_examples
+                    else "Top Examples (final): none"
+                ),
+                (
+                    "Top Examples (parser): "
+                    + ", ".join(
+                        f"{bucket}: {values}" for bucket, values in list(parser_examples.items())[:3]
+                    )
+                    if parser_examples
+                    else "Top Examples (parser): none"
+                ),
                 f"Rejection Samples Stored: {len(self.rejection_samples)}",
                 "------------------------",
             ]
@@ -117,9 +191,13 @@ class ScrapingDiagnostic:
         return {
             "source_name": self.source_name,
             "counters": dict(self.counters),
+            "parser_funnel": dict(self.parser_funnel),
             "efficiency_percent": self.efficiency_percent,
             "top_blocker": self.top_blocker,
             "rejection_samples": self._json_safe(self.rejection_samples),
+            "parser_rejection_samples": self._json_safe(self.parser_rejection_samples),
+            "top_examples": self._json_safe(self._top_examples_by_bucket(self.rejection_samples)),
+            "parser_top_examples": self._json_safe(self._top_examples_by_bucket(self.parser_rejection_samples)),
         }
 
     def _json_safe(self, value: Any) -> Any:

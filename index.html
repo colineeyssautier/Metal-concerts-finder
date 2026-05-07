@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://metal-finder-api.fly.dev; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests; block-all-mixed-content" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://metal-finder-api.fly.dev; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests; block-all-mixed-content" />
   <title>Metal Concerts</title>
   <script>
     if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
@@ -17,68 +17,105 @@
 
 <body>
   <main>
+    <section class="hero-section">
+      <div class="content-shell">
+        <h1 class="titre"><strong>METAL CONCERTS</strong></h1>
+        <h2 class="titre intro-banner">Discover the heaviest shows in your city. Find death metal, black metal, thrash, and more crushing performances near you.</h2>
 
-    <h1 class="titre"><strong>METAL CONCERTS</strong></h1>
-    <h2 class="titre intro-banner">Discover the heaviest shows in your city. Find death metal, black metal, thrash, and more crushing performances near you.</h2>
+        <form id="search-form" class="search-bar" role="search">
 
-    <form id="search-form" class="search-bar" role="search">
+          <div class="search-grid">
+            <div class="field">
+              <label for="date-from">
+                <svg class="label-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1Zm13 9H4v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8ZM5 6a1 1 0 0 0-1 1v2h16V7a1 1 0 0 0-1-1H5Z"/>
+                </svg>
+                <span>From</span>
+              </label>
+              <input type="date" id="date-from" name="date-from">
+            </div>
+            <div class="field">
+              <label for="date-to">
+                <svg class="label-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1Zm13 9H4v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8ZM5 6a1 1 0 0 0-1 1v2h16V7a1 1 0 0 0-1-1H5Z"/>
+                </svg>
+                <span>To</span>
+              </label>
+              <input type="date" id="date-to" name="date-to">
+            </div>
 
-      <div class="search-grid">
-        <div class="field">
-          <label for="date">Date</label>
-          <input type="date" id="date" name="date">
-        </div>
+            <div class="field">
+              <label for="localisation">
+                <svg class="label-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2a7 7 0 0 1 7 7c0 4.29-2.9 8.29-6.27 11.84a1 1 0 0 1-1.46 0C7.9 17.29 5 13.29 5 9a7 7 0 0 1 7-7Zm0 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/>
+                </svg>
+                <span>Localisation</span>
+              </label>
+              <input type="text" id="localisation" name="localisation" placeholder="City, region or country">
+            </div>
 
-        <div class="field">
-          <label for="localisation">Localisation</label>
-          <input type="text" id="localisation" name="localisation" placeholder="City, region or country">
-        </div>
+            <div class="field">
+              <label for="subgenre">
+                <svg class="label-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 4a1 1 0 0 1 1 1v8.5a3.5 3.5 0 1 1-2-3.15V8.2l-8 2v6.3a3.5 3.5 0 1 1-2-3.15V6a1 1 0 0 1 .76-.97l10-2.5A1 1 0 0 1 20 4Z"/>
+                </svg>
+                <span>Subgenre</span>
+              </label>
+              <select id="subgenre" name="subgenre">
+                <option value="">Any subgenre</option>
+                <option value="metal">Metal (general)</option>
+                <option value="metalcore">Metalcore</option>
+                <option value="deathcore">Deathcore</option>
+                <option value="hardcore">Hardcore</option>
+                <option value="djent">Djent</option>
+                <option value="death-metal">Death Metal</option>
+                <option value="black-metal">Black Metal</option>
+                <option value="thrash-metal">Thrash Metal</option>
+                <option value="doom-metal">Doom Metal</option>
+                <option value="progressive-metal">Progressive Metal</option>
+                <option value="power-metal">Power Metal</option>
+                <option value="nu-metal">Nu Metal</option>
+                <option value="alternative-metal">Alternative Metal</option>
+                <option value="heavy-metal">Heavy Metal</option>
+                <option value="symphonic-metal">Symphonic Metal</option>
+                <option value="industrial-metal">Industrial Metal</option>
+                <option value="melodic-death-metal">Melodic Death Metal</option>
+                <option value="folk-metal">Folk Metal</option>
+                <option value="grindcore">Grindcore</option>
+              </select>
+            </div>
 
-        <div class="field">
-          <label for="subgenre">Subgenre</label>
-          <select id="subgenre" name="subgenre">
-            <option value="">Any subgenre</option>
-            <option value="metal">Metal (general)</option>
-            <option value="metalcore">Metalcore</option>
-            <option value="deathcore">Deathcore</option>
-            <option value="hardcore">Hardcore</option>
-            <option value="djent">Djent</option>
-            <option value="death-metal">Death Metal</option>
-            <option value="black-metal">Black Metal</option>
-            <option value="thrash-metal">Thrash Metal</option>
-            <option value="doom-metal">Doom Metal</option>
-            <option value="progressive-metal">Progressive Metal</option>
-            <option value="power-metal">Power Metal</option>
-            <option value="nu-metal">Nu Metal</option>
-            <option value="alternative-metal">Alternative Metal</option>
-            <option value="heavy-metal">Heavy Metal</option>
-            <option value="symphonic-metal">Symphonic Metal</option>
-            <option value="industrial-metal">Industrial Metal</option>
-            <option value="melodic-death-metal">Melodic Death Metal</option>
-            <option value="folk-metal">Folk Metal</option>
-            <option value="grindcore">Grindcore</option>
-          </select>
-        </div>
+            <div class="field">
+              <label for="band">
+                <svg class="label-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9.5 11a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm8 2a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5ZM3 19a6.5 6.5 0 0 1 13 0v1H3v-1Zm12.5 1v-1a8.4 8.4 0 0 0-1.3-4.5A5.5 5.5 0 0 1 21 20h-5.5Z"/>
+                </svg>
+                <span>Band</span>
+              </label>
+              <input type="text" id="band" name="band" placeholder="Band name or keywords">
+            </div>
 
-        <div class="field">
-          <label for="band">Band</label>
-          <input type="text" id="band" name="band" placeholder="Band name or keywords">
-        </div>
+            <div class="search-actions">
+              <button class="search-button" type="submit">Start headbanging</button>
+              <button class="search-button reset-button" type="reset">Clear</button>
+            </div>
+          </div>
 
-        <div class="search-actions">
-          <button class="search-button" type="submit">Search</button>
+        </form>
+
+        <div id="results-container" class="evenements-container">
         </div>
       </div>
+    </section>
 
-    </form>
-
-    <div id="results-container" class="evenements-container">
-    </div>
-
-    <h1 class="titre-principal upcoming-banner">Upcoming Metal Concerts</h1>
-    <div id="upcoming-concerts-container" class="evenements-container">
-      <p style="color: white; text-align:center;">Loading upcoming concerts...</p>
-    </div>
+    <section id="upcoming-section" class="upcoming-section">
+      <div class="content-shell">
+        <h1 class="titre-principal upcoming-banner"><strong>Upcoming Metal Concerts</strong></h1>
+        <div id="upcoming-concerts-container" class="evenements-container">
+          <p style="color: white; text-align:center;">Loading upcoming concerts...</p>
+        </div>
+      </div>
+    </section>
     <script src="app.js?v=20260410-1"></script>
 </body>
 

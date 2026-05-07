@@ -1,3 +1,4 @@
+import re
 import requests
 import time
 import os
@@ -19,16 +20,27 @@ METAL_KEYWORDS = [
 ]
 
 METAL_SIGNATURE_ARTISTS = [
-    'slayer', 'priest', 'maiden', 'sabbath', 'pantera', 'sepultura', 'anthrax',
-    'megadeth', 'testament', 'exodus', 'metallica', 'gojira', 'meshuggah',
-    'architects', 'parkway drive', 'bring me the horizon', 'asking alexandria',
-    'knocked loose', 'spiritbox', 'lorna shore', 'jinjer', 'veil of maya',
-    'wage war', 'northlane', 'polaris', 'bury tomorrow', 'fit for a king',
-    'thy art is murder', 'born of osiris', 'make them suffer', 'the ghost inside',
-    'silent planet', 'erra', 'periphery', 'while she sleeps', 'bleed from within',
-    'carnifex', 'whitechapel', 'amon amarth', 'behemoth', 'mastodon', 'opeth',
-    'trivium', 'in flames', 'dark tranquillity', 'at the gates', 'kreator',
-    'blind guardian', 'sabaton', 'nightwish', 'within temptation', 'electric callboy'
+    # Classiques / fondateurs
+    'slayer', 'judas priest', 'iron maiden', 'black sabbath', 'pantera',
+    'sepultura', 'anthrax', 'megadeth', 'testament', 'exodus', 'metallica',
+    # Modernes internationaux
+    'gojira', 'meshuggah', 'architects', 'parkway drive', 'bring me the horizon',
+    'asking alexandria', 'knocked loose', 'spiritbox', 'lorna shore', 'jinjer',
+    'veil of maya', 'wage war', 'northlane', 'polaris', 'bury tomorrow',
+    'fit for a king', 'thy art is murder', 'born of osiris', 'make them suffer',
+    'the ghost inside', 'silent planet', 'erra', 'periphery', 'while she sleeps',
+    'bleed from within', 'carnifex', 'whitechapel', 'amon amarth', 'behemoth',
+    'mastodon', 'opeth', 'trivium', 'in flames', 'dark tranquillity', 'at the gates',
+    'kreator', 'blind guardian', 'sabaton', 'nightwish', 'within temptation',
+    'electric callboy', 'heaven shall burn', 'orbit culture', 'fit for an autopsy',
+    'august burns red', 'killswitch engage', 'lamb of god', 'machine head',
+    'as i lay dying', 'unearth', 'miss may i', 'after the burial', 'currents',
+    'invent animate', 'chelsea grin', 'signs of the swarm', 'whitechapel',
+    # Artistes français notables
+    'dagoba', 'mass hysteria', 'betraying the martyrs', 'no one is innocent',
+    'loudblast', 'watain', 'the arrs', 'hacride', 'benighted', 'svart crown',
+    'gorod', 'kronos', 'deviant process', 'agressor', 'necrowretch',
+    'seth', 'glorior belli', 'vorkreist', 'temple of baal',
 ]
 
 FRANCE_CITY_TIERS = {
@@ -103,48 +115,41 @@ def detecter_genre_metal(nom_artiste, nom_lower=None):
     # Inclut tous les subgenres possibles
     keywords_metal = {
         # Genres core
-        'deathcore': ['deathcore', 'deathcore'],
-        'metalcore': ['metalcore', 'easycore', 'melodic core', 'metalcore'],
+        'deathcore': ['deathcore'],
+        'metalcore': ['metalcore', 'melodic metalcore'],
         'mathcore': ['mathcore', 'math core'],
         'grindcore': ['grindcore', 'goregrind'],
-        'hardcore': ['hardcore', 'beatdown', 'screamo', 'emocore', 'screamo core'],
-        
+        'hardcore': ['hardcore', 'beatdown hardcore', 'powerviolence'],
+
         # Genres progressif/technique
-        'progressive-metal': ['progressive', 'prog metal', 'djent', 'tech metal', 'progressive metal'],
-        'djent': ['djent', 'djento'],
-        
+        'progressive-metal': ['progressive metal', 'prog metal', 'tech metal', 'technical metal'],
+        'djent': ['djent'],
+
         # Genres obscur/agressif
-        'black-metal': ['black metal', 'black-metal', 'black', 'atmospheric black', 'symphonic black'],
-        'death-metal': ['death metal', 'melodic death', 'technical death'],
-        'doom-metal': ['doom', 'doom metal', 'stoner', 'sludge'],
-        'thrash-metal': ['thrash', 'trash metal', 'bay area'],
-        
+        'black-metal': ['black metal', 'black-metal', 'atmospheric black metal', 'symphonic black metal', 'raw black metal'],
+        'death-metal': ['death metal', 'melodic death metal', 'technical death metal', 'brutal death metal'],
+        'doom-metal': ['doom metal', 'stoner metal', 'sludge metal', 'funeral doom'],
+        'thrash-metal': ['thrash metal', 'bay area thrash', 'crossover thrash'],
+
         # Genres variés
-        'folk-metal': ['folk-metal', 'folk metal', 'viking metal', 'pagan metal', 'celtic'],
-        'symphonic-metal': ['symphonic', 'symphonic metal', 'symphonic black'],
-        'gothic-metal': ['gothic', 'gothic metal', 'dark wave'],
-        'industrial-metal': ['industrial', 'industrial metal', 'industrial rock'],
-        'nu-metal': ['nu-metal', 'nu metal', 'nü-metal', 'rap metal'],
+        'folk-metal': ['folk metal', 'viking metal', 'pagan metal', 'celtic metal'],
+        'symphonic-metal': ['symphonic metal', 'symphonic black metal'],
+        'gothic-metal': ['gothic metal'],
+        'industrial-metal': ['industrial metal'],
+        'nu-metal': ['nu-metal', 'nu metal', 'rap metal'],
         'alternative-metal': ['alternative metal', 'alt-metal'],
-        'heavy-metal': ['heavy metal', 'classic heavy', 'traditional heavy'],
-        'power-metal': ['power metal', 'speed metal', 'epic metal'],
-        
+        'heavy-metal': ['heavy metal', 'nwobhm', 'traditional metal'],
+        'power-metal': ['power metal', 'speed metal'],
+
         # Mots-clés génériques metal
         'metal': ['metal', 'metal band', 'metal music'],
-        
-        # Mots dans les noms de groupes metal (signature groups)
+
+        # Noms d'artistes metal connus (signature groups)
         'metal-signature': METAL_SIGNATURE_ARTISTS,
-        
-        # Mots génériques sombres/agressifs
-        'dark-keywords': [
-            'death', 'blood', 'kill', 'murder', 'gore', 'corpse',
-            'grave', 'tomb', 'crypt', 'necro', 'morbid',
-            'dark', 'darkness', 'shadow', 'black', 'evil',
-            'demon', 'devil', 'satan', 'hell', 'infernal',
-            'chaos', 'mayhem', 'destruction', 'carnage', 'massacre',
-            'war', 'battle', 'steel', 'iron', 'thunder',
-            'storm', 'fury', 'rage', 'wrath', 'vengeance', 'apocalypse'
-        ],
+
+        # Mots sombres/agressifs uniquement si associés à d'autres marqueurs
+        # (ne plus les utiliser comme critère standalone pour éviter les faux positifs)
+        'dark-keywords': [],
     }
     
     # Chercher les mots-clés dans l'ordre de spécificité
@@ -153,22 +158,22 @@ def detecter_genre_metal(nom_artiste, nom_lower=None):
     # D'abord chercher les subgenres très spécifiques
     specific_checks = [
         ('deathcore', ['deathcore']),
-        ('metalcore', ['metalcore']),
-        ('grindcore', ['grindcore']),
-        ('mathcore', ['mathcore']),
+        ('metalcore', ['metalcore', 'melodic metalcore']),
+        ('grindcore', ['grindcore', 'goregrind']),
+        ('mathcore', ['mathcore', 'math core']),
         ('djent', ['djent']),
-        ('black-metal', ['black metal', 'black-metal']),
-        ('death-metal', ['death metal', 'melodic death', 'technical death']),
-        ('doom-metal', ['doom', 'sludge', 'stoner']),
-        ('thrash-metal', ['thrash', 'bay area']),
-        ('progressive-metal', ['progressive', 'prog metal', 'tech metal']),
-        ('folk-metal', ['folk-metal', 'folk metal', 'viking metal', 'pagan metal']),
-        ('symphonic-metal', ['symphonic']),
-        ('gothic-metal', ['gothic metal', 'gothic']),
-        ('industrial-metal', ['industrial metal', 'industrial']),
+        ('black-metal', ['black metal', 'black-metal', 'atmospheric black metal', 'symphonic black metal', 'raw black metal']),
+        ('death-metal', ['death metal', 'melodic death metal', 'technical death metal', 'brutal death metal']),
+        ('doom-metal', ['doom metal', 'sludge metal', 'stoner metal', 'funeral doom']),
+        ('thrash-metal', ['thrash metal', 'crossover thrash', 'bay area thrash']),
+        ('progressive-metal', ['progressive metal', 'prog metal', 'tech metal', 'technical metal']),
+        ('folk-metal', ['folk metal', 'folk-metal', 'viking metal', 'pagan metal', 'celtic metal']),
+        ('symphonic-metal', ['symphonic metal', 'symphonic black metal']),
+        ('gothic-metal', ['gothic metal']),
+        ('industrial-metal', ['industrial metal']),
         ('nu-metal', ['nu-metal', 'nu metal', 'nü-metal', 'rap metal']),
         ('power-metal', ['power metal', 'speed metal']),
-        ('heavy-metal', ['heavy metal', 'classic heavy']),
+        ('heavy-metal', ['heavy metal', 'nwobhm', 'traditional metal']),
         ('metal-signature', METAL_SIGNATURE_ARTISTS),
     ]
     
@@ -181,28 +186,12 @@ def detecter_genre_metal(nom_artiste, nom_lower=None):
     
     # Si aucun subgenre spécifique trouvé, vérifier le mot "metal" générique
     if not detected_subgenres:
-        if 'metal' in nom_lower or 'core' in nom_lower:
+        if re.search(r'\bmetal\b', nom_lower) or re.search(r'\b(metalcore|deathcore|grindcore|mathcore)\b', nom_lower):
             detected_subgenres.append('metal')
-    
-    # Vérifier s'il y a des mots clés dark/agressif (pour validations)
-    has_dark_keyword = any(keyword in nom_lower for keyword in keywords_metal['dark-keywords'])
-    dark_keyword_count = sum(1 for keyword in keywords_metal['dark-keywords'] if keyword in nom_lower)
-    
-    # Si on a trouvé des subgenres OU des mots clés metal, retourner les résultats
+
     if detected_subgenres:
-        return list(set(detected_subgenres))  # Dédoublonner
+        return list(set(detected_subgenres))
 
-    if has_dark_keyword or any(keyword in nom_lower for keyword in keywords_metal['metal-signature']):
-        return ['metal']
-
-    # Fallback plus permissif: plusieurs marqueurs agressifs/metal dans le nom
-    if dark_keyword_count >= 2:
-        return ['metal']
-
-    token_hits = sum(1 for keyword in METAL_KEYWORDS if keyword in nom_lower)
-    if token_hits >= 1:
-        return ['metal']
-    
     # Pas de metal détecté
     return None
 
