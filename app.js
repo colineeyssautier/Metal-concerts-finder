@@ -21,7 +21,7 @@ function showResultsHeader(show) {
     }
 }
 
-function showErrorMessage(message) {
+function showErrorMessage(message, action = null) {
     let statusEl = document.getElementById('results-status');
     if (!statusEl) {
         statusEl = document.createElement('div');
@@ -30,7 +30,35 @@ function showErrorMessage(message) {
     }
     statusEl.innerHTML = '';
     statusEl.style.cssText = 'text-align:center; color:#ff0000; background-color:#000000; padding:15px; border-radius:5px; margin-bottom:12px; font-weight:bold; font-size:1.1rem;';
-    statusEl.textContent = message;
+
+    const messageEl = document.createElement('div');
+    messageEl.textContent = message;
+    statusEl.appendChild(messageEl);
+
+    if (action && action.label && typeof action.onClick === 'function') {
+        const actionBtn = document.createElement('button');
+        actionBtn.type = 'button';
+        actionBtn.textContent = action.label;
+        actionBtn.className = 'search-button';
+        actionBtn.style.cssText = 'margin-top: 14px;';
+        actionBtn.addEventListener('click', action.onClick);
+        statusEl.appendChild(actionBtn);
+    }
+}
+
+async function showUpcomingConcertsFallback() {
+    resultsContainer.innerHTML = '';
+    showResultsHeader(false);
+    const statusEl = document.getElementById('results-status');
+    if (statusEl) statusEl.textContent = '';
+    if (upcomingSection) upcomingSection.style.display = '';
+    upcomingContainer.style.display = '';
+    const upcomingBanner = document.querySelector('.upcoming-banner');
+    if (upcomingBanner) upcomingBanner.style.display = '';
+    await loadUpcomingConcerts();
+    if (upcomingSection) {
+        upcomingSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 }
 
 function formatGenres(genres) {
@@ -335,7 +363,7 @@ function getCurrentPositionWithTimeout(timeoutMs = 4000) {
 async function loadUpcomingConcerts() {
     try {
         // Récupérer les 9 prochains concerts (triés par date)
-        const response = await fetch(`${API_BASE_URL}/api/concerts/upcoming?limit=9`);
+        const response = await fetch(`${API_BASE_URL}/api/concerts/upcoming?limit=20`);
         
         if (!response.ok) {
             throw new Error(`HTTP error: ${response.status}`);
@@ -422,7 +450,10 @@ searchForm.addEventListener('submit', async function(event) {
 
             if (concerts.length === 0) {
                 showResultsHeader(false);
-                showErrorMessage('No concerts found. Try another search!');
+                showErrorMessage('No concerts found. Try another search!', {
+                    label: 'Voir les concerts à venir',
+                    onClick: showUpcomingConcertsFallback
+                });
                 return;
             }
 
@@ -437,7 +468,10 @@ searchForm.addEventListener('submit', async function(event) {
 
         if (generalConcerts.length === 0) {
             showResultsHeader(false);
-            showErrorMessage('No concerts found. Try another search!');
+            showErrorMessage('No concerts found. Try another search!', {
+                label: 'Voir les concerts à venir',
+                onClick: showUpcomingConcertsFallback
+            });
             return;
         }
 

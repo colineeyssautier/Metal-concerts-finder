@@ -340,68 +340,76 @@ def get_coordinates(ville):
     finally:
         db.close()
 
-    try:
-        # On ajoute une petite pause pour respecter le service gratuit OpenStreetMap
-        time.sleep(1)
-        # Restreint explicitement Nominatim à la France pour éviter les homonymes hors cible.
-        location = geolocator.geocode(
-            f"{ville}, France",
-            country_codes="fr",
-            addressdetails=True,
-            timeout=10
-        )
-        if not location:
+    location = None
+    for attempt in range(3):
+        try:
+            time.sleep(1 + attempt * 5)
             location = geolocator.geocode(
-                ville,
+                f"{ville}, France",
                 country_codes="fr",
                 addressdetails=True,
                 timeout=10
             )
-        if location:
-            raw_address = location.raw.get("address", {}) if hasattr(location, "raw") else {}
-            country_code = str(raw_address.get("country_code", "")).lower()
-            if country_code and country_code != "fr":
-                print(f"[WARN] Resultat Nominatim rejete hors France pour {ville}: {country_code}")
-                return None, None
+            if not location:
+                location = geolocator.geocode(
+                    ville,
+                    country_codes="fr",
+                    addressdetails=True,
+                    timeout=10
+                )
+            break
+        except Exception as e:
+            if "429" in str(e) and attempt < 2:
+                wait = 15 + attempt * 15
+                print(f"[WARN] Nominatim 429 pour {ville}, retry {attempt + 1}/3 dans {wait}s...")
+                time.sleep(wait)
+                continue
+            print(f"[WARN] Erreur de geocodage pour {ville}: {e}")
+            logger.exception("Geocoding failed for %s", ville)
+            return None, None
 
-            coords = (location.latitude, location.longitude)
-            if not is_in_france_bounds(*coords):
-                print(f"[WARN] Resultat Nominatim rejete hors bornes France pour {ville}: ({coords[0]:.3f}, {coords[1]:.3f})")
-                return None, None
+    if location:
+        raw_address = location.raw.get("address", {}) if hasattr(location, "raw") else {}
+        country_code = str(raw_address.get("country_code", "")).lower()
+        if country_code and country_code != "fr":
+            print(f"[WARN] Resultat Nominatim rejete hors France pour {ville}: {country_code}")
+            return None, None
 
-            db = SessionLocal()
-            try:
-                cached = db.query(models.GeocodeCache).filter(
-                    models.GeocodeCache.city_query == cache_key
-                ).first()
-                if cached:
-                    cached.latitude = coords[0]
-                    cached.longitude = coords[1]
-                    cached.display_name = getattr(location, "address", ville)
-                    cached.cached_at = datetime.now()
-                else:
-                    db.add(models.GeocodeCache(
-                        city_query=cache_key,
-                        latitude=coords[0],
-                        longitude=coords[1],
-                        display_name=getattr(location, "address", ville),
-                        cached_at=datetime.now()
-                    ))
-                db.commit()
-            except IntegrityError:
-                db.rollback()
-            except Exception as e:
-                db.rollback()
-                print(f"[WARN] Erreur ecriture cache geocodage pour {ville}: {e}")
-                logger.exception("Geocode cache write failed for %s", ville)
-            finally:
-                db.close()
+        coords = (location.latitude, location.longitude)
+        if not is_in_france_bounds(*coords):
+            print(f"[WARN] Resultat Nominatim rejete hors bornes France pour {ville}: ({coords[0]:.3f}, {coords[1]:.3f})")
+            return None, None
 
-            CITY_COORDINATES_CACHE[cache_key] = coords
-            return coords
-    except Exception as e:
-        print(f"[WARN] Erreur de geocodage pour {ville}: {e}")
-        logger.exception("Geocoding failed for %s", ville)
+        db = SessionLocal()
+        try:
+            cached = db.query(models.GeocodeCache).filter(
+                models.GeocodeCache.city_query == cache_key
+            ).first()
+            if cached:
+                cached.latitude = coords[0]
+                cached.longitude = coords[1]
+                cached.display_name = getattr(location, "address", ville)
+                cached.cached_at = datetime.now()
+            else:
+                db.add(models.GeocodeCache(
+                    city_query=cache_key,
+                    latitude=coords[0],
+                    longitude=coords[1],
+                    display_name=getattr(location, "address", ville),
+                    cached_at=datetime.now()
+                ))
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+        except Exception as e:
+            db.rollback()
+            print(f"[WARN] Erreur ecriture cache geocodage pour {ville}: {e}")
+            logger.exception("Geocode cache write failed for %s", ville)
+        finally:
+            db.close()
+
+        CITY_COORDINATES_CACHE[cache_key] = coords
+        return coords
     return None, None
 
 

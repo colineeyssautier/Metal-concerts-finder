@@ -23,19 +23,30 @@ def scrape_concerts_metal(
             url = base_url if num_page == 1 else base_url.replace(".html", f"_p{num_page}.html")
             print(f"[*] Page {num_page}: {url}")
 
-            try:
-                sb.uc_open_with_reconnect(url, 4)
-                time.sleep(3)
+            cloudflare_retries = 0
+            html_content = None
+            while cloudflare_retries < 3:
+                try:
+                    sb.uc_open_with_reconnect(url, 8)
+                    time.sleep(5)
 
-                current_url = sb.get_current_url()
-                title = sb.get_title()
-                if "check_bot" in current_url or "Human Verification" in title or "Just a moment" in title:
-                    print("[!] Cloudflare blocking, stopping.")
+                    current_url = sb.get_current_url()
+                    title = sb.get_title()
+                    if "check_bot" in current_url or "Human Verification" in title or "Just a moment" in title:
+                        cloudflare_retries += 1
+                        print(f"[!] Cloudflare blocking (attempt {cloudflare_retries}/3), waiting 15s...")
+                        time.sleep(15)
+                        continue
+
+                    html_content = sb.get_page_source()
+                    break
+                except Exception as e:
+                    print(f"[!] Error page {num_page}: {e}")
+                    html_content = None
                     break
 
-                html_content = sb.get_page_source()
-            except Exception as e:
-                print(f"[!] Error page {num_page}: {e}")
+            if html_content is None:
+                print("[!] Could not load page, stopping.")
                 break
 
             if len(html_content) < 3000:
@@ -81,11 +92,14 @@ def scrape_concerts_metal(
                     if m:
                         prix = f"{m.group(1)} EUR"
 
+                groupes_trouves = []
                 genres_trouves = []
                 for li in concert.find_all("li"):
                     a_tag = li.find("a")
                     if a_tag:
-                        nom_groupe = a_tag.text
+                        nom_groupe = a_tag.text.strip()
+                        if nom_groupe:
+                            groupes_trouves.append(nom_groupe)
                         texte_complet = li.get_text(strip=True)
                         sous_genre = texte_complet.replace(nom_groupe, "").strip().strip("()")
                         for sg in sous_genre.split(","):
@@ -102,10 +116,12 @@ def scrape_concerts_metal(
                     else url
                 )
 
+                groupe_nom = groupes_trouves[0] if groupes_trouves else name
+
                 all_results.append({
-                    "name": name,
+                    "groupe": groupe_nom,
                     "date": date_iso,
-                    "city": city,
+                    "ville": city,
                     "lieu": venue,
                     "lieu_nom": venue,
                     "prix": prix,
